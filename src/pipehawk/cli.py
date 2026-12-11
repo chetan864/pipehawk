@@ -56,6 +56,10 @@ def cmd_explain(a) -> int:
         fails, info = _collect(a)
     except (RuntimeError, OSError) as e:
         raise SystemExit(f"pipehawk: {e}")
+    if a.name:
+        for f in fails:
+            if not (f.task_id or f.node):
+                f.label = a.name
     diags = [diagnose(f) for f in fails]
     shown = diags
     if a.mask:
@@ -65,6 +69,12 @@ def cmd_explain(a) -> int:
     if a.notify and diags:
         for name, err in notify(diags):
             print(f"pipehawk: could not send to {name}: {err}", file=sys.stderr)
+    if info and info.get("passed"):
+        from .hooks import resolve
+        from .models import Failure
+        ok = [Failure(source="dbt", node=uid, status="success") for uid in info["passed"]]
+        for name, err in resolve(ok):
+            print(f"pipehawk: could not update {name}: {err}", file=sys.stderr)
     if not diags:
         return 0
     return 0 if all(d.known for d in diags) else 1
@@ -98,6 +108,7 @@ def main(argv=None) -> int:
     e.add_argument("--try", dest="try_number", type=int, help="attempt number")
     e.add_argument("--dbt", metavar="PATH", help="dbt project or target folder")
     e.add_argument("--include-warn", action="store_true", help="dbt: also explain warnings")
+    e.add_argument("--name", help="a name for a plain log (default: the file name), used in history")
     e.add_argument("--json", action="store_true", help="print JSON for other tools")
     e.add_argument("--mask", action="store_true",
                    help="hide personal data (emails, phones, PAN, Aadhaar, cards) in the output")

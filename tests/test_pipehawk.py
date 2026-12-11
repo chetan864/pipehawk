@@ -339,3 +339,57 @@ def test_cli_errors():
 def test_cli_patterns(capsys):
     assert cli.main(["patterns"]) == 0
     assert "auth_failed" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- 0.1.1
+
+
+def test_plain_logs_are_named_after_their_file():
+    assert from_file(S / "airflow_pg_auth.log").name == "airflow_pg_auth.log"
+    assert Failure(source="file", log="x", log_path="C:\\logs\\job7.log").name == "job7.log"
+    assert Failure(source="file", log="x", log_path="stdin").name == "stdin"
+    assert Failure(source="file", log="x").name == "log"
+    f = Failure(source="file", log="x", log_path="a.log", label="nightly_export")
+    assert f.name == "nightly_export"
+    # tasks and dbt nodes keep their own names
+    assert Failure(source="airflow", task_id="load", log_path="x/attempt=1.log").name == "load"
+
+
+def test_name_option_labels_plain_logs(capsys):
+    cli.main(["explain", str(S / "airflow_pg_auth.log"), "--name", "nightly_export", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["failures"][0]["name"] == "nightly_export"
+
+
+def test_on_success_tells_resolvers(monkeypatch):
+    seen = []
+    monkeypatch.setattr(hooks, "_resolvers", [lambda oks: seen.extend(oks)])
+    monkeypatch.setattr(hooks, "_loaded", True)
+
+    class TI:
+        dag_id, task_id, run_id, try_number = "sales", "load", "manual__1", 2
+
+    pipehawk.on_success({"task_instance": TI()})
+    assert len(seen) == 1 and seen[0].task_id == "load" and seen[0].status == "success"
+    pipehawk.on_success({})                       # nothing to report, and never raises
+    assert len(seen) == 1
+
+
+def test_resolver_errors_are_reported_not_raised(monkeypatch):
+    def broken(oks):
+        raise ValueError("db locked")
+    monkeypatch.setattr(hooks, "_resolvers", [broken])
+    monkeypatch.setattr(hooks, "_loaded", True)
+    assert hooks.resolve([Failure(source="dbt", node="model.a.b", status="success")]) == [("broken", "db locked")]
+    assert hooks.resolve([]) == []
+
+
+def test_dbt_passes_reach_resolvers(monkeypatch, capsys):
+    seen = []
+    monkeypatch.setattr(hooks, "_resolvers", [lambda oks: seen.extend(oks)])
+    monkeypatch.setattr(hooks, "_loaded", True)
+    fails, info = dbtc.failures(S / "dbt_project")
+    assert info["passed"]
+    cli.main(["explain", "--dbt", str(S / "dbt_project")])
+    assert {f.node for f in seen} == set(info["passed"])
+    assert all(f.status == "success" and f.source == "dbt" for f in seen)

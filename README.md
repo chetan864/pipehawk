@@ -52,6 +52,9 @@ pipehawk explain --dbt . --json
 
 # hide personal data (emails, phone numbers, PAN, Aadhaar, card numbers) before sharing output
 pipehawk explain task.log --mask
+
+# give a plain log a name for PipeHawk Pro's history (default: the file name)
+pipehawk explain export.log --name nightly_export
 ```
 
 Exit code is 0 when every failure was recognised and 1 when one wasn't, which is handy in CI.
@@ -62,11 +65,15 @@ Add one line to your DAG. When a task fails, Airflow itself calls PipeHawk and t
 appears in the task log. Nothing polls and nothing runs in the background.
 
 ```python
-from pipehawk import on_failure
+from pipehawk import on_failure, on_success
 
-with DAG("daily_sales", default_args={"on_failure_callback": on_failure}, ...):
+with DAG("daily_sales", default_args={"on_failure_callback": on_failure,
+                                      "on_success_callback": on_success}, ...):
     ...
 ```
+
+`on_success` is optional. With PipeHawk Pro it marks the task's open incident as fixed, so the
+dashboard can show time to fix. Without Pro it does nothing.
 
 Under `airflow dags test`, Airflow 3 does not pass the error to callbacks, so PipeHawk says so and
 points you to `pipehawk explain`. Real scheduler runs work normally.
@@ -107,8 +114,8 @@ print(d.title, d.cause, d.fix)
 Paid add-on, same local-first design:
 
 - **Pro / Team:** blast radius (which dbt models, dashboards or Airflow tasks are now broken),
-  incident memory ("seen 3 times; last fix was ..."), Slack and Microsoft Teams messages,
-  ticket drafts
+  incident memory ("seen 3 times; last fix was ..."), a local dashboard (failures, top causes,
+  repeat offenders, time to fix), Slack and Microsoft Teams messages, ticket drafts
 - **Enterprise:** Jira or GitHub issues, PagerDuty events, and AI explain for errors no pattern
   knows (off by default; uses your own API key; secrets are removed before anything is sent)
 

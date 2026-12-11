@@ -2,11 +2,13 @@
 
 - enrichers: run on every Diagnosis before it is shown (blast radius, incident memory, AI explain)
 - notifiers: run after a Diagnosis is shown (Slack, Teams, Jira, PagerDuty)
+- resolvers: told when a task or model succeeds, so open incidents can be marked fixed
 """
 from __future__ import annotations
 
 _enrichers: list = []
 _notifiers: list = []
+_resolvers: list = []
 
 
 def add_enricher(fn) -> None:
@@ -17,6 +19,29 @@ def add_enricher(fn) -> None:
 def add_notifier(fn) -> None:
     if fn not in _notifiers:
         _notifiers.append(fn)
+
+
+def add_resolver(fn) -> None:
+    if fn not in _resolvers:
+        _resolvers.append(fn)
+
+
+def resolvers() -> list:
+    _load_addons()
+    return list(_resolvers)
+
+
+def resolve(successes: list) -> list:
+    """Tell every resolver which tasks or models succeeded. Returns (name, error) for failures."""
+    problems = []
+    if not successes:
+        return problems
+    for fn in resolvers():
+        try:
+            fn(successes)
+        except Exception as e:     # bookkeeping must never break a run
+            problems.append((getattr(fn, "__name__", "resolver"), str(e)))
+    return problems
 
 
 def enrichers() -> list:

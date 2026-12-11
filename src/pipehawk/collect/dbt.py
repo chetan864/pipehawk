@@ -10,6 +10,7 @@ from ..models import Failure
 from . import read_text
 
 FAILED = {"error", "fail", "runtime error"}
+PASSED = {"success", "pass"}
 
 
 class DbtError(RuntimeError):
@@ -48,13 +49,16 @@ def failures(path, include_warn: bool = False) -> tuple:
     manifest = load_manifest(target) or {}
     nodes = manifest.get("nodes", {})
     statuses = {"warn"} | FAILED if include_warn else FAILED
-    out, skipped, counts = [], [], {}
+    out, skipped, passed, counts = [], [], [], {}
     for r in rr.get("results", []):
         status = str(r.get("status", "")).lower()
         counts[status] = counts.get(status, 0) + 1
         uid = r.get("unique_id", "")
         if status == "skipped":
             skipped.append(uid)
+            continue
+        if status in PASSED:
+            passed.append(uid)
             continue
         if status not in statuses:
             continue
@@ -78,7 +82,7 @@ def failures(path, include_warn: bool = False) -> tuple:
             "target": str(target),
         }
         out.append(f)
-    info = {"counts": counts, "skipped": skipped, "target": str(target),
+    info = {"counts": counts, "skipped": skipped, "passed": passed, "target": str(target),
             "has_manifest": bool(nodes), "invocation_id": (rr.get("metadata") or {}).get("invocation_id")}
     if not out and not rr.get("results"):
         # fall back to the plain log when run_results has nothing useful

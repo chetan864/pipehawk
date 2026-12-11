@@ -20,9 +20,12 @@ class Failure:
     status: Optional[str] = None     # error, fail, warn ...
     log_path: Optional[str] = None
     extra: dict = field(default_factory=dict)
+    label: Optional[str] = None      # a name you choose (pipehawk explain --name), for plain logs
 
     @property
     def name(self) -> str:
+        if self.label:
+            return self.label
         if self.task_id:
             return self.task_id
         if self.node:
@@ -30,6 +33,9 @@ class Failure:
             if parts[0] == "source" and len(parts) >= 4:
                 return ".".join(parts[2:4])
             return parts[2] if len(parts) >= 3 else parts[-1]
+        if self.log_path:
+            # a plain log is named after its file, so unrelated logs keep separate histories
+            return self.log_path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "log"
         return "log"
 
     @property

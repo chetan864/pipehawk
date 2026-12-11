@@ -1,0 +1,130 @@
+Metadata-Version: 2.4
+Name: pipehawk
+Version: 0.1.1
+Summary: Explains why your Airflow task or dbt model failed, in plain English, with the fix. Local only: no account, no server.
+License-Expression: MIT
+Project-URL: Homepage, https://chetan864.github.io/pipehawk/
+Project-URL: Source, https://github.com/chetan864/pipehawk
+Keywords: airflow,dbt,data-engineering,on-call,root-cause,pipeline,debugging
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Dynamic: license-file
+
+# PipeHawk
+
+**Explains why your Airflow task or dbt model failed, in plain English, with the fix.**
+
+It's 2 a.m. and a pipeline failed. Instead of scrolling through hundreds of log lines, you get this:
+
+```
+PipeHawk  FAILED: load_orders  (dag daily_sales, run scheduled__2026-12-09T02:00:00+00:00, try 2)
+--------------------------------------------------------------------------------------------
+What        Login failed (wrong or expired credentials)
+Why         The system rejected the login for user 'etl_user'. The password, key or token in
+            the connection is wrong, expired or was rotated.
+Fix         1. Check the credentials in the Airflow connection (or dbt profile / env vars)
+            used by this task.
+            2. If secrets are rotated automatically, make sure the new value reached Airflow.
+            3. Test the login outside Airflow, then clear the task to re-run it.
+Evidence    line 14: psycopg2.OperationalError: ... password authentication failed for user "etl_user"
+Type        credentials, confidence high
+```
+
+- **Local only.** No account, no server, no telemetry. Your logs never leave your machine.
+- **Privacy-ready.** `--mask` hides emails, phone numbers, PAN, Aadhaar, card numbers and SSNs
+  (Aadhaar and cards only when their check digits are valid, so ids and dates stay readable).
+- **No AI needed.** Known failures are matched by rules: same log in, same answer out.
+- **Zero dependencies.** Pure Python 3.9+.
+- Works with **Airflow 2 and 3** (log files, REST API, or automatically on failure) and **dbt Core**.
+
+## Install
+
+```bash
+pip install pipehawk
+```
+
+## Use it
+
+```bash
+# any log file
+pipehawk explain task.log
+
+# Airflow log folder
+pipehawk explain --airflow-logs ~/airflow/logs --dag daily_sales --task load_orders
+
+# Airflow REST API: explains every failed task in the latest failed run
+export PIPEHAWK_AIRFLOW_USER=admin PIPEHAWK_AIRFLOW_PASSWORD=...   # or PIPEHAWK_AIRFLOW_TOKEN
+pipehawk explain --airflow-url http://localhost:8080 --dag daily_sales
+
+# dbt: reads target/run_results.json (and manifest.json for names)
+pipehawk explain --dbt ./my_dbt_project
+
+# JSON for other tools
+pipehawk explain --dbt . --json
+
+# hide personal data (emails, phone numbers, PAN, Aadhaar, card numbers) before sharing output
+pipehawk explain task.log --mask
+```
+
+Exit code is 0 when every failure was recognised and 1 when one wasn't, which is handy in CI.
+
+## Explain automatically when a task fails
+
+Add one line to your DAG. When a task fails, Airflow itself calls PipeHawk and the explanation
+appears in the task log. Nothing polls and nothing runs in the background.
+
+```python
+from pipehawk import on_failure
+
+with DAG("daily_sales", default_args={"on_failure_callback": on_failure}, ...):
+    ...
+```
+
+Under `airflow dags test`, Airflow 3 does not pass the error to callbacks, so PipeHawk says so and
+points you to `pipehawk explain`. Real scheduler runs work normally.
+
+## What it recognises
+
+`pipehawk patterns` lists them all. Among others:
+
+| Type | Examples |
+|---|---|
+| Configuration | Airflow connection or variable missing, no Snowflake warehouse, Python package missing |
+| Credentials and permissions | password failed, expired AWS/OAuth token, permission denied |
+| Schema | table/view missing, column missing (schema change), bad `ref()` in dbt |
+| Data | bad value for column type, duplicate key, NULL in required column, **dbt test failures** |
+| Resources | out of memory (Python, Kubernetes, YARN/Spark), disk full, deadlock |
+| Network | host not found, connection refused, rate limited (429) |
+| Airflow | sensor timeout, task timeout, task killed externally / zombie |
+
+Error wording is covered for Postgres, Redshift, MySQL, SQL Server, Snowflake, BigQuery,
+Databricks/Spark, Trino and DuckDB.
+
+### Add your own patterns
+
+Put them in `~/.pipehawk/patterns.json`. They are checked before the built-in ones.
+Run `pipehawk patterns --help-custom` for the format.
+
+## Python API
+
+```python
+import pipehawk
+
+d = pipehawk.explain_text(open("task.log").read())
+print(d.title, d.cause, d.fix)
+```
+
+## PipeHawk Pro
+
+Paid add-on, same local-first design:
+
+- **Pro / Team:** blast radius (which dbt models, dashboards or Airflow tasks are now broken),
+  incident memory ("seen 3 times; last fix was ..."), Slack and Microsoft Teams messages,
+  ticket drafts
+- **Enterprise:** Jira or GitHub issues, PagerDuty events, and AI explain for errors no pattern
+  knows (off by default; uses your own API key; secrets are removed before anything is sent)
+
+## Licence
+
+MIT. Made by Chetan Kakkireni.
