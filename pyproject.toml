@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pipehawk"
+version = "0.1.0"
+description = "Explains why your Airflow task or dbt model failed, in plain English, with the fix. Local only: no account, no server."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+keywords = ["airflow", "dbt", "data-engineering", "on-call", "root-cause", "pipeline", "debugging"]
+
+[project.urls]
+Homepage = "https://chetan864.github.io/pipehawk/"
+Source = "https://github.com/chetan864/pipehawk"
+
+[project.scripts]
+pipehawk = "pipehawk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

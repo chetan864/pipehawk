@@ -1,0 +1,6 @@
+[2026-12-10, 07:00:00 UTC] {taskinstance.py:1359} INFO - Starting attempt 1 of 1
+[2026-12-10, 07:00:01 UTC] {taskinstance.py:1851} ERROR - Task failed with exception
+Traceback (most recent call last):
+  File "/opt/airflow/dags/report.py", line 40, in build
+    raise ValueError("quarter must be between 1 and 4, got 5")
+ValueError: quarter must be between 1 and 4, got 5

@@ -1,0 +1,7 @@
+[2026-12-10, 03:15:00 UTC] {taskinstance.py:1359} INFO - Starting attempt 1 of 1
+[2026-12-10, 03:15:01 UTC] {taskinstance.py:1851} ERROR - Task failed with exception
+Traceback (most recent call last):
+  File "/opt/airflow/dags/vendor_sync.py", line 14, in fetch_vendor_prices
+    import paramiko
+ModuleNotFoundError: No module named 'paramiko'
+[2026-12-10, 03:15:01 UTC] {taskinstance.py:1401} INFO - Marking task as FAILED. dag_id=vendor_sync, task_id=fetch_prices

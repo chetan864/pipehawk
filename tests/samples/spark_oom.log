@@ -1,0 +1,4 @@
+[2026-12-10, 05:10:00 UTC] {spark_submit.py:491} INFO - 26/12/10 05:41:12 WARN TaskSetManager: Lost task 37.0 in stage 4.0 (TID 512) (ip-10-0-3-7 executor 9): ExecutorLostFailure (executor 9 exited caused by one of the running tasks) Reason: Container killed by YARN for exceeding physical memory limits. 9.1 GB of 9 GB physical memory used. Consider boosting spark.executor.memoryOverhead.
+[2026-12-10, 05:10:00 UTC] {spark_submit.py:491} INFO - Exception in thread "main" org.apache.spark.SparkException: Job aborted due to stage failure: Task 37 in stage 4.0 failed 4 times, most recent failure: Lost task 37.3 in stage 4.0
+[2026-12-10, 05:10:01 UTC] {taskinstance.py:1851} ERROR - Task failed with exception
+airflow.exceptions.AirflowException: Cannot execute: spark-submit --master yarn --deploy-mode cluster jobs/aggregate_events.py. Error code is: 1.

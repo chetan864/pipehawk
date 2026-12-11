@@ -1,0 +1,126 @@
+"""pipehawk command line."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+from . import __version__
+from .classify import diagnose
+from .collect import from_file, from_text
+from .hooks import notify
+from .report import render_all, to_json
+
+EXAMPLES = """examples:
+  pipehawk explain task.log
+  pipehawk explain --airflow-logs ~/airflow/logs --dag daily_sales --task load_orders
+  pipehawk explain --airflow-url http://localhost:8080 --dag daily_sales
+  pipehawk explain --dbt ./my_dbt_project
+  cat task.log | pipehawk explain -
+
+Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD,
+or PIPEHAWK_AIRFLOW_TOKEN."""
+
+
+def _collect(a):
+    """Return (failures, run_info)."""
+    if a.dbt:
+        from .collect.dbt import failures
+        return failures(a.dbt, include_warn=a.include_warn)
+    if a.airflow_url:
+        from .collect.airflow import AirflowAPI
+        api = AirflowAPI(a.airflow_url,
+                         user=os.environ.get("PIPEHAWK_AIRFLOW_USER"),
+                         password=os.environ.get("PIPEHAWK_AIRFLOW_PASSWORD"),
+                         token=os.environ.get("PIPEHAWK_AIRFLOW_TOKEN"))
+        return api.failures(a.dag, a.run, a.task, a.try_number), None
+    if a.airflow_logs:
+        from .collect.airflow import from_log_folder
+        if not a.task:
+            raise SystemExit("--airflow-logs needs --task (use --airflow-url to find failed tasks).")
+        return [from_log_folder(a.airflow_logs, a.dag, a.task, a.run, a.try_number)], None
+    if a.log == "-":
+        return [from_text(sys.stdin.read())], None
+    if a.log:
+        if not os.path.isfile(a.log):
+            raise SystemExit(f"File not found: {a.log}")
+        return [from_file(a.log)], None
+    raise SystemExit("Give a log file, '-' for stdin, --airflow-logs, --airflow-url or --dbt. "
+                     "See: pipehawk explain --help")
+
+
+def cmd_explain(a) -> int:
+    if (a.airflow_url or a.airflow_logs) and not a.dag:
+        raise SystemExit("Airflow sources need --dag.")
+    try:
+        fails, info = _collect(a)
+    except (RuntimeError, OSError) as e:
+        raise SystemExit(f"pipehawk: {e}")
+    diags = [diagnose(f) for f in fails]
+    shown = diags
+    if a.mask:
+        from .pii import mask_diagnosis
+        shown = [mask_diagnosis(d) for d in diags]
+    print(to_json(shown, info) if a.json else render_all(shown, info))
+    if a.notify and diags:
+        for name, err in notify(diags):
+            print(f"pipehawk: could not send to {name}: {err}", file=sys.stderr)
+    if not diags:
+        return 0
+    return 0 if all(d.known for d in diags) else 1
+
+
+def cmd_patterns(a) -> int:
+    from .patterns import CUSTOM_HELP, all_patterns
+    if a.help_custom:
+        print(CUSTOM_HELP)
+        return 0
+    for p in all_patterns():
+        src = f" [{p.source}]" if p.source else ""
+        print(f"{p.id:<24} {p.category:<14} {p.title}{src}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="pipehawk",
+                                 description="Explain why an Airflow task or dbt model failed.")
+    ap.add_argument("--version", action="version", version=f"pipehawk {__version__}")
+    sub = ap.add_subparsers(dest="cmd")
+
+    e = sub.add_parser("explain", help="explain a failure",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, epilog=EXAMPLES)
+    e.add_argument("log", nargs="?", help="a log file, or '-' to read stdin")
+    e.add_argument("--airflow-logs", metavar="DIR", help="Airflow base log folder")
+    e.add_argument("--airflow-url", metavar="URL", help="Airflow web server URL (REST API)")
+    e.add_argument("--dag", help="DAG id")
+    e.add_argument("--task", help="task id (default with --airflow-url: every failed task)")
+    e.add_argument("--run", help="run id (default: the newest / latest failed run)")
+    e.add_argument("--try", dest="try_number", type=int, help="attempt number")
+    e.add_argument("--dbt", metavar="PATH", help="dbt project or target folder")
+    e.add_argument("--include-warn", action="store_true", help="dbt: also explain warnings")
+    e.add_argument("--json", action="store_true", help="print JSON for other tools")
+    e.add_argument("--mask", action="store_true",
+                   help="hide personal data (emails, phones, PAN, Aadhaar, cards) in the output")
+    e.add_argument("--notify", action="store_true",
+                   help="also send to configured notifiers (Slack etc., add-on)")
+    e.set_defaults(fn=cmd_explain)
+
+    p = sub.add_parser("patterns", help="list the failure patterns PipeHawk knows")
+    p.add_argument("--help-custom", action="store_true", help="how to add your own patterns")
+    p.set_defaults(fn=cmd_patterns)
+
+    try:      # the paid add-on adds its commands (history, note, notify setup ...)
+        import pipehawk_pro
+        pipehawk_pro.register(sub)
+    except ImportError:
+        pass
+
+    a = ap.parse_args(argv)
+    if not getattr(a, "fn", None):
+        ap.print_help()
+        return 0
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

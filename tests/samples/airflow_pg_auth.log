@@ -1,0 +1,16 @@
+[2026-12-10, 02:00:03 UTC] {taskinstance.py:1157} INFO - Dependencies all met for dep_context=non-requeueable deps ti=<TaskInstance: daily_sales.load_orders scheduled__2026-12-09T02:00:00+00:00 [queued]>
+[2026-12-10, 02:00:03 UTC] {taskinstance.py:1359} INFO - Starting attempt 2 of 3
+[2026-12-10, 02:00:03 UTC] {taskinstance.py:1380} INFO - Executing <Task(PostgresOperator): load_orders> on 2026-12-09 02:00:00+00:00
+[2026-12-10, 02:00:04 UTC] {sql.py:274} INFO - Executing: INSERT INTO analytics.orders SELECT * FROM staging.orders_raw;
+[2026-12-10, 02:00:04 UTC] {base.py:73} INFO - Using connection ID 'prod_pg' for task execution.
+[2026-12-10, 02:00:05 UTC] {taskinstance.py:1851} ERROR - Task failed with exception
+Traceback (most recent call last):
+  File "/home/airflow/.local/lib/python3.11/site-packages/airflow/providers/common/sql/operators/sql.py", line 280, in execute
+    output = hook.run(
+  File "/home/airflow/.local/lib/python3.11/site-packages/airflow/providers/postgres/hooks/postgres.py", line 158, in get_conn
+    self.conn = psycopg2.connect(**conn_args)
+  File "/home/airflow/.local/lib/python3.11/site-packages/psycopg2/__init__.py", line 122, in connect
+    conn = _connect(dsn, connection_factory=connection_factory, **kwasync)
+psycopg2.OperationalError: connection to server at "pg-prod.internal" (10.0.4.12), port 5432 failed: FATAL:  password authentication failed for user "etl_user"
+[2026-12-10, 02:00:05 UTC] {taskinstance.py:1401} INFO - Marking task as UP_FOR_RETRY. dag_id=daily_sales, task_id=load_orders, execution_date=20261209T020000, start_date=20261210T020003, end_date=20261210T020005
+[2026-12-10, 02:00:05 UTC] {local_task_job_runner.py:228} INFO - Task exited with return code 1

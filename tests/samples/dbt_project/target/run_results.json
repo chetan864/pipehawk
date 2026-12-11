@@ -1,0 +1,51 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
+    "dbt_version": "1.9.1",
+    "invocation_id": "b7e1c0d2-3f4a-4c55-9e21-0a1b2c3d4e5f"
+  },
+  "results": [
+    {
+      "unique_id": "model.shop.stg_orders",
+      "status": "success",
+      "message": "SELECT 1200",
+      "failures": null,
+      "execution_time": 1.2,
+      "relation_name": "\"analytics\".\"staging\".\"stg_orders\""
+    },
+    {
+      "unique_id": "model.shop.orders",
+      "status": "error",
+      "failures": null,
+      "execution_time": 0.4,
+      "message": "Database Error in model orders (models/marts/orders.sql)\n  relation \"raw.shop.payments\" does not exist\n  LINE 12:     left join raw.shop.payments p on p.order_id = o.order_id\n                           ^\n  compiled code at target/run/shop/models/marts/orders.sql",
+      "relation_name": "\"analytics\".\"marts\".\"orders\""
+    },
+    {
+      "unique_id": "test.shop.not_null_stg_orders_customer_id.5f2a1c9e",
+      "status": "fail",
+      "failures": 3,
+      "execution_time": 0.2,
+      "message": "Got 3 results, configured to fail if != 0",
+      "relation_name": null
+    },
+    {
+      "unique_id": "model.shop.revenue",
+      "status": "skipped",
+      "failures": null,
+      "execution_time": 0,
+      "message": null
+    },
+    {
+      "unique_id": "model.shop.customer_ltv",
+      "status": "skipped",
+      "failures": null,
+      "execution_time": 0,
+      "message": null
+    }
+  ],
+  "elapsed_time": 4.1,
+  "args": {
+    "which": "build"
+  }
+}

@@ -1,0 +1,4 @@
+[2026-12-10, 06:00:02 UTC] {cursor.py:1028} INFO - query: [SELECT order_id, customer_id, discount_code FROM RAW.SHOP.ORDERS WHERE ...]
+[2026-12-10, 06:00:03 UTC] {taskinstance.py:1851} ERROR - Task failed with exception
+snowflake.connector.errors.ProgrammingError: 000904 (42000): SQL compilation error: error line 1 at position 28
+invalid identifier 'DISCOUNT_CODE'

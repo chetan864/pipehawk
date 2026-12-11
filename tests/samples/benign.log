@@ -1,0 +1,3 @@
+[2026-12-10, 08:00:00 UTC] {taskinstance.py:1359} INFO - Starting attempt 1 of 1
+[2026-12-10, 08:00:00 UTC] {base.py:73} INFO - execution_timeout=0:30:00, dagrun_timeout=None
+[2026-12-10, 08:00:05 UTC] {taskinstance.py:1401} INFO - Marking task as SUCCESS.
