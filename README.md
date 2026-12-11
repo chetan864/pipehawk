@@ -75,6 +75,10 @@ with DAG("daily_sales", default_args={"on_failure_callback": on_failure,
 `on_success` is optional. With PipeHawk Pro it marks the task's open incident as fixed, so the
 dashboard can show time to fix. Without Pro it does nothing.
 
+Running dbt from Airflow (a `dbt run`, `dbt build` or `dbt test` task)? PipeHawk spots dbt's
+output inside the Airflow log and explains the failed model or test by name, the same as
+`pipehawk explain --dbt`.
+
 Under `airflow dags test`, Airflow 3 does not pass the error to callbacks, so PipeHawk says so and
 points you to `pipehawk explain`. Real scheduler runs work normally.
 

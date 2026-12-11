@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipehawk"
-version = "0.1.1"
+version = "0.1.2"
 description = "Explains why your Airflow task or dbt model failed, in plain English, with the fix. Local only: no account, no server."
 readme = "README.md"
 requires-python = ">=3.9"

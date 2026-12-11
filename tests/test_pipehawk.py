@@ -393,3 +393,27 @@ def test_dbt_passes_reach_resolvers(monkeypatch, capsys):
     cli.main(["explain", "--dbt", str(S / "dbt_project")])
     assert {f.node for f in seen} == set(info["passed"])
     assert all(f.status == "success" and f.source == "dbt" for f in seen)
+
+
+# ---------------------------------------------------------------- 0.1.2: dbt inside Airflow
+
+
+def test_dbt_test_failure_inside_airflow_log():
+    f = Failure(source="airflow", dag_id="dbt_daily", task_id="dbt_test",
+                log=(S / "airflow_dbt_test_fail.log").read_text())
+    d = diagnose(f)
+    assert d.title == "dbt test failed" and d.confidence == "high"
+    assert "not_null_stg_orders_customer_id" in d.cause and "12 bad row" in d.cause
+    assert f.name == "dbt_test"                      # history still files it under the Airflow task
+
+
+def test_dbt_model_error_inside_airflow_log():
+    d = diagnose(Failure(source="airflow", dag_id="dbt_daily", task_id="dbt_run",
+                         log=(S / "airflow_dbt_model_error.log").read_text()))
+    assert d.title.startswith("Column does not exist") and "CUSTOMER_IDD" in d.cause
+    assert "dbt compilation error" not in [m.pattern.title for m in d.others]   # Snowflake's "SQL compilation error"
+
+
+def test_dbt_only_patterns_stay_off_for_plain_airflow_logs():
+    d = diagnose(Failure(source="airflow", log="ERROR - Got 3 results, configured to fail if != 0"))
+    assert d.title != "dbt test failed"

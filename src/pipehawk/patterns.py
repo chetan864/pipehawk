@@ -183,7 +183,7 @@ BUILTIN = [
        "If you ran `dbt build`, models downstream were skipped; re-run them after the fix."],
       priority=86, source="dbt"),
     P("dbt_compile", "code", "dbt compilation error",
-      [r"Compilation Error"],
+      [r"(?<!SQL )Compilation Error"],
       "dbt could not turn the model into SQL (bad Jinja, macro or YAML).",
       ["Run `dbt parse` or `dbt compile --select {name}` to see the full message.",
        "Check recent changes to macros and schema.yml files."],

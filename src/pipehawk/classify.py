@@ -42,9 +42,18 @@ def _fields(groups: dict, failure: Failure) -> _Fill:
     return f
 
 
+# dbt's own console output, e.g. inside an Airflow task that runs `dbt run` or `dbt build`
+DBT_OUTPUT = re.compile(r"Running with dbt=|Failure in test \S|(?:Database|Compilation|Runtime) Error in "
+                        r"(?:model|test|snapshot|seed|macro) \S|Done\. PASS=\d+ WARN=\d+ ERROR=\d+")
+DBT_NODE = re.compile(r"(?:Failure in test|(?:Database|Compilation|Runtime) Error in (?:model|test|snapshot|seed))"
+                      r" ([A-Za-z0-9_.]+)")
+
+
 def find_matches(text: str, source: str = "file") -> list:
     """Every pattern hit in the log, best first."""
-    pats = [p for p in all_patterns() if not p.source or p.source == source]
+    looks_dbt = source == "dbt" or bool(DBT_OUTPUT.search(text or ""))
+    pats = [p for p in all_patterns()
+            if not p.source or p.source == source or (p.source == "dbt" and looks_dbt)]
     lines = text.splitlines()
     hits = {}
     for i, raw in enumerate(lines, 1):
@@ -97,6 +106,11 @@ def diagnose(failure: Failure) -> Diagnosis:
         others = [m for m in matches[1:] if m.pattern.category != "unknown"][:3]
         p = primary.pattern
         fill = _fields(primary.groups, failure)
+        if failure.source != "dbt":
+            # dbt output inside another tool's log: name the dbt model or test, not the wrapping task
+            node = [n for n in DBT_NODE.findall(failure.log or "")]
+            if node:
+                fill["name"] = node[-1]
         d = Diagnosis(failure, primary, others, title=p.title, category=p.category,
                       cause=p.cause.format_map(fill), fix=[x.format_map(fill) for x in p.fix])
         d.confidence = ("high" if p.priority >= 70 else "medium" if p.priority >= 30 else "low")

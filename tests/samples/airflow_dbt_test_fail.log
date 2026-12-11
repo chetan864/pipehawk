@@ -1,0 +1,7 @@
+[2026-12-11, 02:20:01 UTC] {subprocess.py:93} INFO - 02:20:01  Running with dbt=1.8.7
+[2026-12-11, 02:20:04 UTC] {subprocess.py:93} INFO - 02:20:04  2 of 4 FAIL 12 not_null_stg_orders_customer_id ............ [FAIL 12 in 0.30s]
+[2026-12-11, 02:20:05 UTC] {subprocess.py:93} INFO - 02:20:05  Failure in test not_null_stg_orders_customer_id (models/staging/schema.yml)
+[2026-12-11, 02:20:05 UTC] {subprocess.py:93} INFO - 02:20:05    Got 12 results, configured to fail if != 0
+[2026-12-11, 02:20:06 UTC] {subprocess.py:93} INFO - 02:20:06  Done. PASS=3 WARN=0 ERROR=0 FAIL=1 SKIP=0 TOTAL=4
+[2026-12-11, 02:20:06 UTC] {taskinstance.py:2905} ERROR - Task failed with exception
+airflow.exceptions.AirflowException: Bash command failed. The command returned a non-zero exit code 1.
