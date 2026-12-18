@@ -1,0 +1,18 @@
+# Publishes to PyPI when you create a GitHub Release. No tokens needed:
+# PyPI trusts this workflow (set up once under PyPI > Publishing > trusted publisher).
+name: publish
+on:
+  release:
+    types: [published]
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install build && python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
