@@ -62,12 +62,12 @@ def cmd_explain(a) -> int:
                 f.label = a.name
     diags = [diagnose(f) for f in fails]
     shown = diags
-    if a.mask:
+    if a.mask:          # on by default; --show-pii turns it off
         from .pii import mask_diagnosis
         shown = [mask_diagnosis(d) for d in diags]
     print(to_json(shown, info) if a.json else render_all(shown, info))
-    if a.notify and diags:
-        for name, err in notify(diags):
+    if a.notify and shown:
+        for name, err in notify(shown):
             print(f"pipehawk: could not send to {name}: {err}", file=sys.stderr)
     if info and info.get("passed"):
         from .hooks import resolve
@@ -110,8 +110,11 @@ def main(argv=None) -> int:
     e.add_argument("--include-warn", action="store_true", help="dbt: also explain warnings")
     e.add_argument("--name", help="a name for a plain log (default: the file name), used in history")
     e.add_argument("--json", action="store_true", help="print JSON for other tools")
-    e.add_argument("--mask", action="store_true",
-                   help="hide personal data (emails, phones, PAN, Aadhaar, cards) in the output")
+    e.add_argument("--mask", dest="mask", action="store_true", default=True,
+                   help="hide personal data (emails, phones, PAN, Aadhaar, cards, SSNs) in the output "
+                        "and in notifications (on by default; kept so older commands still work)")
+    e.add_argument("--show-pii", dest="mask", action="store_false",
+                   help="show personal data unmasked (only for a log that stays on your machine)")
     e.add_argument("--notify", action="store_true",
                    help="also send to configured notifiers (Slack etc., add-on)")
     e.set_defaults(fn=cmd_explain)

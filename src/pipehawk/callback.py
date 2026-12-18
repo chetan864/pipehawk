@@ -7,10 +7,14 @@
 
 When a task fails, Airflow calls this. PipeHawk explains the failure in the task log and hands it
 to any notifiers (Slack, Teams ... from the add-on). It never raises: a broken explainer must not
-hide the original failure."""
+hide the original failure.
+
+Personal data (emails, phones, PAN, Aadhaar, cards, SSNs) is masked in what PipeHawk writes and
+sends. Set PIPEHAWK_SHOW_PII=1 to turn masking off."""
 from __future__ import annotations
 
 import logging
+import os
 
 log = logging.getLogger("pipehawk")
 
@@ -29,6 +33,9 @@ def on_failure(context: dict) -> None:
                         "--airflow-url <url> --dag %s", f.dag_id, f.task_id, f.dag_id)
             return
         d = diagnose(f)
+        if os.environ.get("PIPEHAWK_SHOW_PII", "").strip().lower() not in ("1", "true", "yes"):
+            from .pii import mask_diagnosis
+            d = mask_diagnosis(d)
         text = render(d)
         log.error("\n%s", text)
         for name, err in notify([d]):

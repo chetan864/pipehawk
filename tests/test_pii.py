@@ -61,8 +61,56 @@ def test_cli_mask_flag(tmp_path, capsys):
     f = tmp_path / "t.log"
     f.write_text("psycopg2.errors.UniqueViolation: duplicate key value violates unique constraint "
                  "\"customers_pkey\" DETAIL: Key (phone)=(9876543210) already exists.")
-    cli.main(["explain", str(f)])
+    cli.main(["explain", str(f), "--show-pii"])
     assert "9876543210" in capsys.readouterr().out
     cli.main(["explain", str(f), "--mask"])
     out = capsys.readouterr().out
     assert "9876543210" not in out and "<phone>" in out
+
+
+def _pii_log(tmp_path):
+    p = tmp_path / "task.log"
+    p.write_text("psycopg2.errors.UniqueViolation: duplicate key value violates unique constraint "
+                 "\"customers_pkey\" DETAIL: Key (email)=(priya.sharma@example.co.in) already exists.")
+    return str(p)
+
+
+def test_masks_by_default(tmp_path, capsys):
+    cli.main(["explain", _pii_log(tmp_path)])
+    out = capsys.readouterr().out
+    assert "priya.sharma@example.co.in" not in out and "<email>" in out
+
+
+def test_mask_flag_still_works(tmp_path, capsys):
+    cli.main(["explain", _pii_log(tmp_path), "--mask"])
+    out = capsys.readouterr().out
+    assert "priya.sharma@example.co.in" not in out
+
+
+def test_show_pii_turns_masking_off(tmp_path, capsys):
+    cli.main(["explain", _pii_log(tmp_path), "--show-pii"])
+    assert "priya.sharma@example.co.in" in capsys.readouterr().out
+
+
+def test_notifiers_get_masked_text(tmp_path, monkeypatch, capsys):
+    from pipehawk import hooks
+    got = []
+    monkeypatch.setattr(hooks, "notifiers", lambda: [lambda ds: got.extend(ds)])
+    cli.main(["explain", _pii_log(tmp_path), "--notify"])
+    assert got and all("priya.sharma@example.co.in" not in d.failure.log for d in got)
+
+
+def test_airflow_callback_masks(monkeypatch, caplog):
+    import logging
+    from pipehawk import callback, hooks
+    from pipehawk.models import Failure
+    from pipehawk.collect import airflow
+    got = []
+    monkeypatch.setattr(hooks, "notifiers", lambda: [lambda ds: got.extend(ds)])
+    monkeypatch.setattr(airflow, "from_context", lambda ctx: Failure(
+        source="airflow", dag_id="d", task_id="t", log="row for priya.sharma@example.co.in rejected"))
+    monkeypatch.delenv("PIPEHAWK_SHOW_PII", raising=False)
+    with caplog.at_level(logging.ERROR, logger="pipehawk"):
+        callback.on_failure({})
+    assert got and "priya.sharma@example.co.in" not in got[0].failure.log
+    assert "priya.sharma@example.co.in" not in caplog.text

@@ -19,7 +19,8 @@ Type        credentials, confidence high
 ```
 
 - **Local only.** No account, no server, no telemetry. Your logs never leave your machine.
-- **Privacy-ready.** `--mask` hides emails, phone numbers, PAN, Aadhaar, card numbers and SSNs
+- **Privacy-ready.** Personal data is masked by default (`--mask`, on unless you pass `--show-pii`):
+  emails, phone numbers, PAN, Aadhaar, card numbers and SSNs, in the output and in notifications
   (Aadhaar and cards only when their check digits are valid, so ids and dates stay readable).
 - **No AI needed.** Known failures are matched by rules: same log in, same answer out.
 - **Zero dependencies.** Pure Python 3.9+.
@@ -50,8 +51,10 @@ pipehawk explain --dbt ./my_dbt_project
 # JSON for other tools
 pipehawk explain --dbt . --json
 
-# hide personal data (emails, phone numbers, PAN, Aadhaar, card numbers) before sharing output
+# personal data (emails, phone numbers, PAN, Aadhaar, card numbers) is masked by default;
+# --mask still works, and --show-pii turns masking off for a log that stays on your machine
 pipehawk explain task.log --mask
+pipehawk explain task.log --show-pii
 
 # give a plain log a name for PipeHawk Pro's history (default: the file name)
 pipehawk explain export.log --name nightly_export
