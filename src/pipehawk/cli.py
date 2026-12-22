@@ -16,10 +16,33 @@ EXAMPLES = """examples:
   pipehawk explain --airflow-logs ~/airflow/logs --dag daily_sales --task load_orders
   pipehawk explain --airflow-url http://localhost:8080 --dag daily_sales
   pipehawk explain --dbt ./my_dbt_project
+  pipehawk explain --airflow-url https://airflow.example.com --all-dags --since 24h
+  pipehawk explain --spark ./yarn-logs/application_1700000000000_0042
+  pipehawk explain --databricks-run 123456
   cat task.log | pipehawk explain -
 
 Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD,
-or PIPEHAWK_AIRFLOW_TOKEN."""
+or PIPEHAWK_AIRFLOW_TOKEN. Databricks: set PIPEHAWK_DATABRICKS_HOST and PIPEHAWK_DATABRICKS_TOKEN."""
+
+
+def since_iso(text: str) -> str:
+    """24h, 7d, 90m or a date/time -> an ISO time in UTC for the Airflow API."""
+    import datetime as dt
+    import re
+    t = str(text).strip()
+    m = re.fullmatch(r"(\d+)\s*([mhd])", t)
+    if m:
+        n, unit = int(m.group(1)), m.group(2)
+        delta = {"m": dt.timedelta(minutes=n), "h": dt.timedelta(hours=n), "d": dt.timedelta(days=n)}[unit]
+        when = dt.datetime.now(dt.timezone.utc) - delta
+    else:
+        try:
+            when = dt.datetime.fromisoformat(t.replace("Z", "+00:00"))
+        except ValueError:
+            raise SystemExit(f"--since must look like 24h, 7d or 2026-12-21 (got {t!r}).") from None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=dt.timezone.utc)
+    return when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _collect(a):
@@ -27,6 +50,24 @@ def _collect(a):
     if a.dbt:
         from .collect.dbt import failures
         return failures(a.dbt, include_warn=a.include_warn)
+    if a.spark:
+        from .collect.spark import from_spark_logs
+        return [from_spark_logs(a.spark, a.name)], None
+    if a.databricks_run:
+        from .collect.spark import DatabricksRuns
+        runs = DatabricksRuns(os.environ.get("PIPEHAWK_DATABRICKS_HOST", ""),
+                              os.environ.get("PIPEHAWK_DATABRICKS_TOKEN", ""))
+        return runs.failures(a.databricks_run), None
+    if a.airflow_url and (a.since or a.all_dags):
+        from .collect.airflow import AirflowAPI
+        api = AirflowAPI(a.airflow_url,
+                         user=os.environ.get("PIPEHAWK_AIRFLOW_USER"),
+                         password=os.environ.get("PIPEHAWK_AIRFLOW_PASSWORD"),
+                         token=os.environ.get("PIPEHAWK_AIRFLOW_TOKEN"))
+        fails = api.failures_since(since_iso(a.since or "24h"), None if a.all_dags else a.dag, most=a.max)
+        if len(fails) >= a.max:
+            print(f"pipehawk: showing the first {a.max} failed tasks; raise --max to see more.", file=sys.stderr)
+        return fails, None
     if a.airflow_url:
         from .collect.airflow import AirflowAPI
         api = AirflowAPI(a.airflow_url,
@@ -50,8 +91,8 @@ def _collect(a):
 
 
 def cmd_explain(a) -> int:
-    if (a.airflow_url or a.airflow_logs) and not a.dag:
-        raise SystemExit("Airflow sources need --dag.")
+    if (a.airflow_url or a.airflow_logs) and not a.dag and not (a.airflow_url and a.all_dags):
+        raise SystemExit("Airflow sources need --dag (or --all-dags with --airflow-url).")
     try:
         fails, info = _collect(a)
     except (RuntimeError, OSError) as e:
@@ -106,6 +147,13 @@ def main(argv=None) -> int:
     e.add_argument("--task", help="task id (default with --airflow-url: every failed task)")
     e.add_argument("--run", help="run id (default: the newest / latest failed run)")
     e.add_argument("--try", dest="try_number", type=int, help="attempt number")
+    e.add_argument("--all-dags", action="store_true",
+                   help="with --airflow-url: every failed task in every DAG (see --since)")
+    e.add_argument("--since", help="with --airflow-url: failed runs since 24h, 7d or a date (default 24h)")
+    e.add_argument("--max", type=int, default=200, help="most failed tasks to explain at once (default 200)")
+    e.add_argument("--spark", metavar="PATH",
+                   help="a Spark driver log, or a folder of YARN, EMR or Databricks cluster logs (.gz too)")
+    e.add_argument("--databricks-run", metavar="RUN_ID", help="a failed Databricks job run (REST API, read only)")
     e.add_argument("--dbt", metavar="PATH", help="dbt project or target folder")
     e.add_argument("--include-warn", action="store_true", help="dbt: also explain warnings")
     e.add_argument("--name", help="a name for a plain log (default: the file name), used in history")

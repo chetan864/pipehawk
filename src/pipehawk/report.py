@@ -45,8 +45,23 @@ def render(d) -> str:
     return "\n".join(out)
 
 
+def summary_lines(diagnoses: list) -> list:
+    """For many failures at once: how many, grouped by cause, biggest group first."""
+    groups: dict = {}
+    for d in diagnoses:
+        groups.setdefault(d.title, []).append(d.failure.name)
+    out = [f"PipeHawk  {len(diagnoses)} failures, {len(groups)} different causes"]
+    for title, names in sorted(groups.items(), key=lambda x: (-len(x[1]), x[0])):
+        shown = ", ".join(dict.fromkeys(names[:5]))
+        more = f" (+{len(names) - 5} more)" if len(names) > 5 else ""
+        out.append(f"  {len(names):>4} × {title}: {shown}{more}")
+    return out
+
+
 def render_all(diagnoses: list, run_info: dict = None) -> str:
     parts = [render(d) for d in diagnoses]
+    if len(diagnoses) > 2:
+        parts.insert(0, "\n".join(summary_lines(diagnoses)))
     if run_info:
         c = run_info.get("counts", {})
         summary = ", ".join(f"{v} {k}" for k, v in sorted(c.items()) if v)
@@ -63,7 +78,10 @@ def render_all(diagnoses: list, run_info: dict = None) -> str:
 
 
 def to_json(diagnoses: list, run_info: dict = None) -> str:
-    return json.dumps({"failures": [d.to_dict() for d in diagnoses],
+    groups: dict = {}
+    for d in diagnoses:
+        groups[d.title] = groups.get(d.title, 0) + 1
+    return json.dumps({"failures": [d.to_dict() for d in diagnoses], "by_cause": groups,
                        "run": run_info or {}}, indent=2, default=str)
 
 

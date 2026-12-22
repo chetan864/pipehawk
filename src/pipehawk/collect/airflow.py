@@ -187,10 +187,57 @@ class AirflowAPI:
             raise AirflowError(f"DAG '{dag_id}' has no failed runs.")
         return runs[0]["dag_run_id"]
 
+    def _pages(self, path: str, key: str, params: dict, limit: int = 100, most: int = 100_000):
+        """Every item of a list endpoint, a page at a time (Airflow returns at most 100 a page)."""
+        offset, got = 0, 0
+        while got < most:
+            q = urllib.parse.urlencode(dict(params, limit=limit, offset=offset))
+            page = self.get_json(f"{path}?{q}")
+            items = page.get(key, [])
+            for it in items:
+                yield it
+                got += 1
+                if got >= most:
+                    return
+            total = page.get("total_entries")
+            offset += len(items)
+            if not items or len(items) < limit or (isinstance(total, int) and offset >= total):
+                return
+
     def failed_tasks(self, dag_id: str, run_id: str) -> list:
-        q = urllib.parse.urlencode({"state": "failed", "limit": 100})
-        tis = self.get_json(f"/dags/{_q(dag_id)}/dagRuns/{_q(run_id)}/taskInstances?{q}")
-        out = [t for t in tis.get("task_instances", []) if t.get("state") == "failed"]
+        tis = self._pages(f"/dags/{_q(dag_id)}/dagRuns/{_q(run_id)}/taskInstances", "task_instances",
+                          {"state": "failed"})
+        return [t for t in tis if t.get("state") == "failed"]
+
+    def failed_runs(self, since: str, dag_id: Optional[str] = None, most: int = 1000) -> list:
+        """(dag_id, run_id) of failed runs that started at or after `since` (ISO time), newest
+        first; every DAG when dag_id is None."""
+        path = f"/dags/{_q(dag_id) if dag_id else '~'}/dagRuns"
+        runs = self._pages(path, "dag_runs", {"state": "failed", "start_date_gte": since,
+                                              "order_by": "-start_date"}, most=most)
+        return [(r.get("dag_id") or dag_id, r["dag_run_id"]) for r in runs if r.get("state", "failed") == "failed"]
+
+    def failures_since(self, since: str, dag_id: Optional[str] = None, most: int = 200) -> list:
+        """Every failed task in every failed run since `since` (at most `most` tasks)."""
+        out, graphs = [], {}
+        for dag, run in self.failed_runs(since, dag_id):
+            if len(out) >= most:
+                break
+            for ti in self.failed_tasks(dag, run):
+                if len(out) >= most:
+                    break
+                tn = int(ti.get("try_number") or 1)
+                try:
+                    log = self.task_log(dag, run, ti["task_id"], tn, ti.get("map_index", -1))
+                except AirflowError as e:
+                    log = f"(PipeHawk could not read this task's log: {e})"
+                f = Failure(source="airflow", log=log, dag_id=dag, task_id=ti["task_id"], run_id=run,
+                            try_number=tn, log_path=f"{self.url} (API)")
+                if dag not in graphs:
+                    graphs[dag] = self.downstream_map(dag)
+                if graphs[dag]:
+                    f.extra["downstream"] = descendants(graphs[dag], ti["task_id"])
+                out.append(f)
         return out
 
     def task_log(self, dag_id, run_id, task_id, try_number, map_index: int = -1) -> str:

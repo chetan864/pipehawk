@@ -48,6 +48,17 @@ pipehawk explain --airflow-url http://localhost:8080 --dag daily_sales
 # dbt: reads target/run_results.json (and manifest.json for names)
 pipehawk explain --dbt ./my_dbt_project
 
+# every failed task in every DAG over the last day, grouped by cause (pages through the API)
+pipehawk explain --airflow-url https://airflow.example.com --all-dags --since 24h
+
+# Spark: a driver log, or a folder of YARN, EMR or Databricks cluster logs (.gz too).
+# Only the files with errors are read, the driver first.
+pipehawk explain --spark ./application_1700000000000_0042
+
+# a failed Databricks job run (read-only REST API)
+export PIPEHAWK_DATABRICKS_HOST=adb-123.azuredatabricks.net PIPEHAWK_DATABRICKS_TOKEN=...
+pipehawk explain --databricks-run 123456
+
 # JSON for other tools
 pipehawk explain --dbt . --json
 
@@ -61,6 +72,10 @@ pipehawk explain export.log --name nightly_export
 ```
 
 Exit code is 0 when every failure was recognised and 1 when one wasn't, which is handy in CI.
+
+Big logs: a log over 5 MB is read as its first 1 MB and its last 4 MB, so memory stays small
+(a 1 GB log takes about 30 MB) and the first error, often the real cause in Spark and Java logs,
+is still seen.
 
 ## Explain automatically when a task fails
 
@@ -96,6 +111,7 @@ points you to `pipehawk explain`. Real scheduler runs work normally.
 | Schema | table/view missing, column missing (schema change), bad `ref()` in dbt |
 | Data | bad value for column type, duplicate key, NULL in required column, **dbt test failures** |
 | Resources | out of memory (Python, Kubernetes, YARN/Spark), disk full, deadlock |
+| Spark and Delta | result too big for the driver, lost executors and shuffle data, broadcast join timeout, data skew, Delta write conflicts |
 | Network | host not found, connection refused, rate limited (429) |
 | Airflow | sensor timeout, task timeout, task killed externally / zombie |
 

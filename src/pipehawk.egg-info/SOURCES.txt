@@ -19,5 +19,6 @@ src/pipehawk.egg-info/top_level.txt
 src/pipehawk/collect/__init__.py
 src/pipehawk/collect/airflow.py
 src/pipehawk/collect/dbt.py
+src/pipehawk/collect/spark.py
 tests/test_pii.py
 tests/test_pipehawk.py
