@@ -1,6 +1,8 @@
 # PipeHawk
 
-**Explains why your Airflow task or dbt model failed, in plain English, with the fix.**
+**Get from a red pipeline to a fix without digging through logs.**
+
+When an Airflow task or dbt model fails, you get what broke, why, how to fix it and what else it affects, in plain English. It runs on your own machine.
 
 It's 2 a.m. and a pipeline failed. Instead of scrolling through hundreds of log lines, you get this:
 
