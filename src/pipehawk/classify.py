@@ -87,7 +87,7 @@ def _snippet(line: str, m) -> str:
     return ("... " if start else "") + line[start:start + 200] + (" ..." if start + 200 < len(line) else "")
 
 
-def diagnose(failure: Failure) -> Diagnosis:
+def diagnose(failure: Failure, enrich: bool = True) -> Diagnosis:
     matches = find_matches(failure.log or "", failure.source)
     if not matches:
         d = Diagnosis(failure, None)
@@ -116,9 +116,9 @@ def diagnose(failure: Failure) -> Diagnosis:
         d.confidence = ("high" if p.priority >= 70 else "medium" if p.priority >= 30 else "low")
         if p.category == "unknown":
             d.confidence = "low"
-    for enrich in hooks.enrichers():
+    for fn in hooks.enrichers() if enrich else []:
         try:
-            enrich(d)
+            fn(d)
         except Exception:      # an add-on must never break the explanation
             pass
     return d

@@ -79,6 +79,42 @@ Big logs: a log over 5 MB is read as its first 1 MB and its last 4 MB, so memory
 (a 1 GB log takes about 30 MB) and the first error, often the real cause in Spark and Java logs,
 is still seen.
 
+## Ask an AI assistant without pasting the whole log
+
+The error is one PipeHawk does not know, so you want to ask an AI assistant. The log has 40,000
+lines. Pasting it is slow and expensive, and it may hold passwords. Make a brief instead:
+
+```bash
+pipehawk brief task.log > brief.txt      # then give brief.txt to the assistant
+```
+
+You get PipeHawk's own finding, the lines around the main error, and every repeated line folded
+into one pattern with a count, errors first:
+
+```
+1x error, line 21001: load finished table refunds status FAILED
+4667x warning, lines 1-41999: retry <n> for table <*> after <n>s
+27998x other, lines 2-42004: fetched <n> rows from part-<n>.parquet in <n>s
+```
+
+- **Same sources as `explain`:** log files, Airflow, Spark, Databricks and dbt.
+- **Size limit:** about 2,000 tokens per failure; change it with `--max-tokens`. If patterns are left
+  out, the brief says how many. Token counts are estimates.
+- **Secrets are always removed**, and personal data is masked unless you pass `--show-pii`. Masking
+  can miss things, so read the brief before you share it.
+- **Prompt-injection protection:** log text sits between marked lines and is labelled as evidence, not
+  instructions. Lines that read like orders to an AI are flagged. This lowers the risk; it cannot
+  remove it, so do not let an assistant run commands from a log unchecked.
+- **No AI is called.** PipeHawk makes the brief on your machine; you choose where it goes.
+
+In Python: `pipehawk.brief_text(log)`.
+
+| If | Then |
+|---|---|
+| The brief shows the whole log | The log was short, so folding it would not have saved anything |
+| It says part of the log was skipped | The log is over 5 MB; run `brief` on the part you need |
+| It says patterns were left out | Raise `--max-tokens` |
+
 ## Explain automatically when a task fails
 
 Add one line to your DAG. When a task fails, Airflow itself calls PipeHawk and the explanation

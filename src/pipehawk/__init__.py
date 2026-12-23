@@ -2,8 +2,9 @@
 Runs locally. No account, no server; your logs stay on your machine."""
 from __future__ import annotations
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
+from .brief import brief_text
 from .callback import on_failure, on_success
 from .classify import diagnose, find_matches
 from .models import Diagnosis, Failure
@@ -14,5 +15,5 @@ def explain_text(text: str, source: str = "file") -> Diagnosis:
     return diagnose(Failure(source=source, log=text))
 
 
-__all__ = ["on_failure", "on_success", "diagnose", "find_matches", "explain_text", "Failure", "Diagnosis",
+__all__ = ["on_failure", "on_success", "diagnose", "find_matches", "explain_text", "brief_text", "Failure", "Diagnosis",
            "__version__"]

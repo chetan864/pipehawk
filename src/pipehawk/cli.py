@@ -20,6 +20,7 @@ EXAMPLES = """examples:
   pipehawk explain --spark ./yarn-logs/application_1700000000000_0042
   pipehawk explain --databricks-run 123456
   cat task.log | pipehawk explain -
+  pipehawk brief task.log        (a short version of the log for an AI assistant)
 
 Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD,
 or PIPEHAWK_AIRFLOW_TOKEN. Databricks: set PIPEHAWK_DATABRICKS_HOST and PIPEHAWK_DATABRICKS_TOKEN."""
@@ -90,7 +91,8 @@ def _collect(a):
                      "See: pipehawk explain --help")
 
 
-def cmd_explain(a) -> int:
+def _failures(a):
+    """_collect with the checks and names that explain and brief share."""
     if (a.airflow_url or a.airflow_logs) and not a.dag and not (a.airflow_url and a.all_dags):
         raise SystemExit("Airflow sources need --dag (or --all-dags with --airflow-url).")
     try:
@@ -101,6 +103,29 @@ def cmd_explain(a) -> int:
         for f in fails:
             if not (f.task_id or f.node):
                 f.label = a.name
+    return fails, info
+
+
+def cmd_brief(a) -> int:
+    from .brief import make_brief
+    fails, _ = _failures(a)
+    briefs = [make_brief(f, a.max_tokens, a.mask) for f in fails]
+    if a.json:
+        import json
+        print(json.dumps(briefs, indent=2))
+    elif briefs:
+        print("\n\n".join(b["text"] for b in briefs))
+    else:
+        print("pipehawk: no failures found, so there is nothing to brief.", file=sys.stderr)
+    if briefs:        # on stderr, so the brief can be piped into another tool
+        was, now = sum(b["log_tokens"] for b in briefs), sum(b["brief_tokens"] for b in briefs)
+        print(f"pipehawk: about {was:,} tokens of log, {now:,} in the brief (estimates). "
+              "Read it before sharing: masking can miss things.", file=sys.stderr)
+    return 0
+
+
+def cmd_explain(a) -> int:
+    fails, info = _failures(a)
     diags = [diagnose(f) for f in fails]
     shown = diags
     if a.mask:          # on by default; --show-pii turns it off
@@ -132,14 +157,7 @@ def cmd_patterns(a) -> int:
     return 0
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="pipehawk",
-                                 description="Explain why an Airflow task or dbt model failed.")
-    ap.add_argument("--version", action="version", version=f"pipehawk {__version__}")
-    sub = ap.add_subparsers(dest="cmd")
-
-    e = sub.add_parser("explain", help="explain a failure",
-                       formatter_class=argparse.RawDescriptionHelpFormatter, epilog=EXAMPLES)
+def _source_args(e) -> None:
     e.add_argument("log", nargs="?", help="a log file, or '-' to read stdin")
     e.add_argument("--airflow-logs", metavar="DIR", help="Airflow base log folder")
     e.add_argument("--airflow-url", metavar="URL", help="Airflow web server URL (REST API)")
@@ -157,6 +175,17 @@ def main(argv=None) -> int:
     e.add_argument("--dbt", metavar="PATH", help="dbt project or target folder")
     e.add_argument("--include-warn", action="store_true", help="dbt: also explain warnings")
     e.add_argument("--name", help="a name for a plain log (default: the file name), used in history")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="pipehawk",
+                                 description="Explain why an Airflow task or dbt model failed.")
+    ap.add_argument("--version", action="version", version=f"pipehawk {__version__}")
+    sub = ap.add_subparsers(dest="cmd")
+
+    e = sub.add_parser("explain", help="explain a failure",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, epilog=EXAMPLES)
+    _source_args(e)
     e.add_argument("--json", action="store_true", help="print JSON for other tools")
     e.add_argument("--mask", dest="mask", action="store_true", default=True,
                    help="hide personal data (emails, phones, PAN, Aadhaar, cards, SSNs) in the output "
@@ -166,6 +195,15 @@ def main(argv=None) -> int:
     e.add_argument("--notify", action="store_true",
                    help="also send to configured notifiers (Slack etc., add-on)")
     e.set_defaults(fn=cmd_explain)
+
+    b = sub.add_parser("brief", help="shorten a failed run's log for an AI assistant (no AI is called)")
+    _source_args(b)
+    b.add_argument("--max-tokens", type=int, default=2000,
+                   help="most tokens in each failure's brief, estimated (default 2000, at least 500)")
+    b.add_argument("--json", action="store_true", help="print JSON for other tools")
+    b.add_argument("--show-pii", dest="mask", action="store_false", default=True,
+                   help="keep personal data (secrets are still removed)")
+    b.set_defaults(fn=cmd_brief)
 
     p = sub.add_parser("patterns", help="list the failure patterns PipeHawk knows")
     p.add_argument("--help-custom", action="store_true", help="how to add your own patterns")

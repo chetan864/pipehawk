@@ -100,7 +100,7 @@ BUILTIN = [
        "Run `dbt parse` to check before re-running."],
       priority=92, source="dbt"),
     P("table_missing", "schema", "Table or view does not exist",
-      [r"relation \"(?P<object>[^\"]+)\" does not exist",
+      [r"(?<!of )relation \"(?P<object>[^\"]+)\" does not exist",
        r"Object '(?P<object>[^']+)' does not exist or not authorized",
        r"Table or view not found: (?P<object>\S+)",
        r"\[TABLE_OR_VIEW_NOT_FOUND\][^`]*`?(?P<object>[^`\s.]+(?:\.[^`\s]+)*)",
