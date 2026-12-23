@@ -2,6 +2,7 @@ LICENSE
 README.md
 pyproject.toml
 src/pipehawk/__init__.py
+src/pipehawk/brief.py
 src/pipehawk/callback.py
 src/pipehawk/classify.py
 src/pipehawk/cli.py
@@ -10,6 +11,7 @@ src/pipehawk/models.py
 src/pipehawk/paths.py
 src/pipehawk/patterns.py
 src/pipehawk/pii.py
+src/pipehawk/ranking.py
 src/pipehawk/report.py
 src/pipehawk.egg-info/PKG-INFO
 src/pipehawk.egg-info/SOURCES.txt
@@ -20,5 +22,8 @@ src/pipehawk/collect/__init__.py
 src/pipehawk/collect/airflow.py
 src/pipehawk/collect/dbt.py
 src/pipehawk/collect/spark.py
+tests/test_brief.py
 tests/test_pii.py
 tests/test_pipehawk.py
+tests/test_rank.py
+tests/test_scale.py

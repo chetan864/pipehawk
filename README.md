@@ -115,6 +115,23 @@ In Python: `pipehawk.brief_text(log)`.
 | It says part of the log was skipped | The log is over 5 MB; run `brief` on the part you need |
 | It says patterns were left out | Raise `--max-tokens` |
 
+## Find the dbt models that make your run slow
+
+Your dbt run takes too long, but which models should you fix first? After `dbt run` or `dbt build`:
+
+```bash
+pipehawk rank --dbt ./my_dbt_project
+```
+
+You get the models ranked by run time, each one's share of the run, and the slowest chain: the
+chain of models that decides how long the whole run takes, so you know where speeding up a model
+actually shortens the run. It also saves `pipehawk-rank/rank.html` and `rank.json`. It reads only
+dbt's own `manifest.json` and `run_results.json`, opens no network connection and changes nothing.
+
+PipeHawk Pro adds cost per model (from your warehouse's query history, BigQuery's bytes billed, or
+an estimate), which models are getting slower across runs, a suggested fix for each model, and a
+CI check that fails when a model gets much slower.
+
 ## Explain automatically when a task fails
 
 Add one line to your DAG. When a task fails, Airflow itself calls PipeHawk and the explanation
@@ -176,7 +193,8 @@ Paid add-on, same local-first design:
 
 - **Pro / Team:** blast radius (which dbt models, dashboards or Airflow tasks are now broken),
   incident memory ("seen 3 times; last fix was ..."), a local dashboard (failures, top causes,
-  repeat offenders, time to fix), Slack and Microsoft Teams messages, ticket drafts
+  repeat offenders, time to fix), Slack and Microsoft Teams messages, ticket drafts, cost and
+  slow-down trends per dbt model with a suggested fix for each
 - **Enterprise:** Jira or GitHub issues, PagerDuty events, and AI explain for errors no pattern
   knows (off by default; uses your own API key; secrets are removed before anything is sent)
 

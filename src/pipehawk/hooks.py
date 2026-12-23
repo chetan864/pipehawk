@@ -3,12 +3,14 @@
 - enrichers: run on every Diagnosis before it is shown (blast radius, incident memory, AI explain)
 - notifiers: run after a Diagnosis is shown (Slack, Teams, Jira, PagerDuty)
 - resolvers: told when a task or model succeeds, so open incidents can be marked fixed
+- rank enrichers: add cost, trends and suggested fixes to `pipehawk rank` (0.4.0+)
 """
 from __future__ import annotations
 
 _enrichers: list = []
 _notifiers: list = []
 _resolvers: list = []
+_rank_enrichers: list = []
 
 
 def add_enricher(fn) -> None:
@@ -24,6 +26,17 @@ def add_notifier(fn) -> None:
 def add_resolver(fn) -> None:
     if fn not in _resolvers:
         _resolvers.append(fn)
+
+
+def add_rank_enricher(fn) -> None:
+    """fn(report, context, args) may add costs, trends and suggestions to a RankReport."""
+    if fn not in _rank_enrichers:
+        _rank_enrichers.append(fn)
+
+
+def rank_enrichers() -> list:
+    _load_addons()
+    return list(_rank_enrichers)
 
 
 def resolvers() -> list:

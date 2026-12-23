@@ -21,6 +21,7 @@ EXAMPLES = """examples:
   pipehawk explain --databricks-run 123456
   cat task.log | pipehawk explain -
   pipehawk brief task.log        (a short version of the log for an AI assistant)
+  pipehawk rank --dbt ./my_dbt_project   (which dbt models make the run slow)
 
 Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD,
 or PIPEHAWK_AIRFLOW_TOKEN. Databricks: set PIPEHAWK_DATABRICKS_HOST and PIPEHAWK_DATABRICKS_TOKEN."""
@@ -146,6 +147,41 @@ def cmd_explain(a) -> int:
     return 0 if all(d.known for d in diags) else 1
 
 
+def cmd_rank(a) -> int:
+    from . import ranking
+    from .hooks import rank_enrichers
+    try:
+        if a.manifest:
+            manifest, default_runs = a.manifest, os.path.join(os.path.dirname(a.manifest) or ".", "run_results.json")
+        else:
+            manifest, default_runs = ranking.locate(a.dbt or ".")
+        rep, ctx = ranking.analyze(manifest, a.runs or [default_runs])
+    except (ranking.ArtifactError, OSError) as e:
+        raise SystemExit(f"pipehawk: {e}")
+    code = 0
+    for fn in rank_enrichers():
+        try:
+            code = max(code, fn(rep, ctx, a) or 0)
+        except SystemExit:
+            raise
+        except ValueError as e:          # a wrong option, such as an unknown warehouse size
+            raise SystemExit(f"pipehawk: {e}")
+        except Exception as e:           # an add-on must never break the free ranking
+            rep.notes.append(f"An add-on could not run: {e}")
+    if a.json:
+        print(ranking.to_json(rep))
+    else:
+        print(ranking.to_text(rep, top=a.top))
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+        with open(os.path.join(a.out, "rank.html"), "w", encoding="utf-8") as fh:
+            fh.write(ranking.to_html(rep))
+        with open(os.path.join(a.out, "rank.json"), "w", encoding="utf-8") as fh:
+            fh.write(ranking.to_json(rep))
+        print(f"Saved {os.path.join(a.out, 'rank.html')} and rank.json", file=sys.stderr)
+    return code
+
+
 def cmd_patterns(a) -> int:
     from .patterns import CUSTOM_HELP, all_patterns
     if a.help_custom:
@@ -204,6 +240,16 @@ def main(argv=None) -> int:
     b.add_argument("--show-pii", dest="mask", action="store_false", default=True,
                    help="keep personal data (secrets are still removed)")
     b.set_defaults(fn=cmd_brief)
+
+    r = sub.add_parser("rank", help="which dbt models make your run slow (reads dbt's run files)")
+    r.add_argument("--dbt", metavar="PATH", help="dbt project or target folder (default: this folder)")
+    r.add_argument("--manifest", help="path to manifest.json (instead of --dbt)")
+    r.add_argument("--runs", nargs="+", metavar="PATH",
+                   help="run_results files, folders or patterns (default: the target folder's run_results.json)")
+    r.add_argument("--top", type=int, default=15, help="rows to show (default 15)")
+    r.add_argument("--json", action="store_true", help="print JSON for other tools")
+    r.add_argument("--out", default="pipehawk-rank", help="folder for rank.html and rank.json ('' to skip)")
+    r.set_defaults(fn=cmd_rank)
 
     p = sub.add_parser("patterns", help="list the failure patterns PipeHawk knows")
     p.add_argument("--help-custom", action="store_true", help="how to add your own patterns")

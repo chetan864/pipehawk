@@ -1,7 +1,7 @@
 Metadata-Version: 2.4
 Name: pipehawk
-Version: 0.1.3
-Summary: Explains why your Airflow task or dbt model failed, in plain English, with the fix. Local only: no account, no server.
+Version: 0.4.0
+Summary: Explains why your Airflow task or dbt model failed, in plain English, with the fix, and ranks the dbt models that make your run slow. Local only: no account, no server.
 License-Expression: MIT
 Project-URL: Homepage, https://chetan864.github.io/pipehawk/
 Project-URL: Source, https://github.com/chetan864/pipehawk
@@ -13,7 +13,9 @@ Dynamic: license-file
 
 # PipeHawk
 
-**Explains why your Airflow task or dbt model failed, in plain English, with the fix.**
+**Get from a red pipeline to a fix without digging through logs.**
+
+When an Airflow task or dbt model fails, you get what broke, why, how to fix it and what else it affects, in plain English. It runs on your own machine.
 
 It's 2 a.m. and a pipeline failed. Instead of scrolling through hundreds of log lines, you get this:
 
@@ -61,6 +63,17 @@ pipehawk explain --airflow-url http://localhost:8080 --dag daily_sales
 # dbt: reads target/run_results.json (and manifest.json for names)
 pipehawk explain --dbt ./my_dbt_project
 
+# every failed task in every DAG over the last day, grouped by cause (pages through the API)
+pipehawk explain --airflow-url https://airflow.example.com --all-dags --since 24h
+
+# Spark: a driver log, or a folder of YARN, EMR or Databricks cluster logs (.gz too).
+# Only the files with errors are read, the driver first.
+pipehawk explain --spark ./application_1700000000000_0042
+
+# a failed Databricks job run (read-only REST API)
+export PIPEHAWK_DATABRICKS_HOST=adb-123.azuredatabricks.net PIPEHAWK_DATABRICKS_TOKEN=...
+pipehawk explain --databricks-run 123456
+
 # JSON for other tools
 pipehawk explain --dbt . --json
 
@@ -74,6 +87,63 @@ pipehawk explain export.log --name nightly_export
 ```
 
 Exit code is 0 when every failure was recognised and 1 when one wasn't, which is handy in CI.
+
+Big logs: a log over 5 MB is read as its first 1 MB and its last 4 MB, so memory stays small
+(a 1 GB log takes about 30 MB) and the first error, often the real cause in Spark and Java logs,
+is still seen.
+
+## Ask an AI assistant without pasting the whole log
+
+The error is one PipeHawk does not know, so you want to ask an AI assistant. The log has 40,000
+lines. Pasting it is slow and expensive, and it may hold passwords. Make a brief instead:
+
+```bash
+pipehawk brief task.log > brief.txt      # then give brief.txt to the assistant
+```
+
+You get PipeHawk's own finding, the lines around the main error, and every repeated line folded
+into one pattern with a count, errors first:
+
+```
+1x error, line 21001: load finished table refunds status FAILED
+4667x warning, lines 1-41999: retry <n> for table <*> after <n>s
+27998x other, lines 2-42004: fetched <n> rows from part-<n>.parquet in <n>s
+```
+
+- **Same sources as `explain`:** log files, Airflow, Spark, Databricks and dbt.
+- **Size limit:** about 2,000 tokens per failure; change it with `--max-tokens`. If patterns are left
+  out, the brief says how many. Token counts are estimates.
+- **Secrets are always removed**, and personal data is masked unless you pass `--show-pii`. Masking
+  can miss things, so read the brief before you share it.
+- **Prompt-injection protection:** log text sits between marked lines and is labelled as evidence, not
+  instructions. Lines that read like orders to an AI are flagged. This lowers the risk; it cannot
+  remove it, so do not let an assistant run commands from a log unchecked.
+- **No AI is called.** PipeHawk makes the brief on your machine; you choose where it goes.
+
+In Python: `pipehawk.brief_text(log)`.
+
+| If | Then |
+|---|---|
+| The brief shows the whole log | The log was short, so folding it would not have saved anything |
+| It says part of the log was skipped | The log is over 5 MB; run `brief` on the part you need |
+| It says patterns were left out | Raise `--max-tokens` |
+
+## Find the dbt models that make your run slow
+
+Your dbt run takes too long, but which models should you fix first? After `dbt run` or `dbt build`:
+
+```bash
+pipehawk rank --dbt ./my_dbt_project
+```
+
+You get the models ranked by run time, each one's share of the run, and the slowest chain: the
+chain of models that decides how long the whole run takes, so you know where speeding up a model
+actually shortens the run. It also saves `pipehawk-rank/rank.html` and `rank.json`. It reads only
+dbt's own `manifest.json` and `run_results.json`, opens no network connection and changes nothing.
+
+PipeHawk Pro adds cost per model (from your warehouse's query history, BigQuery's bytes billed, or
+an estimate), which models are getting slower across runs, a suggested fix for each model, and a
+CI check that fails when a model gets much slower.
 
 ## Explain automatically when a task fails
 
@@ -109,6 +179,7 @@ points you to `pipehawk explain`. Real scheduler runs work normally.
 | Schema | table/view missing, column missing (schema change), bad `ref()` in dbt |
 | Data | bad value for column type, duplicate key, NULL in required column, **dbt test failures** |
 | Resources | out of memory (Python, Kubernetes, YARN/Spark), disk full, deadlock |
+| Spark and Delta | result too big for the driver, lost executors and shuffle data, broadcast join timeout, data skew, Delta write conflicts |
 | Network | host not found, connection refused, rate limited (429) |
 | Airflow | sensor timeout, task timeout, task killed externally / zombie |
 
@@ -135,7 +206,8 @@ Paid add-on, same local-first design:
 
 - **Pro / Team:** blast radius (which dbt models, dashboards or Airflow tasks are now broken),
   incident memory ("seen 3 times; last fix was ..."), a local dashboard (failures, top causes,
-  repeat offenders, time to fix), Slack and Microsoft Teams messages, ticket drafts
+  repeat offenders, time to fix), Slack and Microsoft Teams messages, ticket drafts, cost and
+  slow-down trends per dbt model with a suggested fix for each
 - **Enterprise:** Jira or GitHub issues, PagerDuty events, and AI explain for errors no pattern
   knows (off by default; uses your own API key; secrets are removed before anything is sent)
 
