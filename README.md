@@ -208,7 +208,7 @@ Paid add-on, same local-first design:
 pipehawk api
 ```
 
-This starts a private API on your own computer and prints its token. From any language:
+This starts an open API on your own computer and prints its token. From any language:
 
 ```
 curl http://127.0.0.1:8702/v1/explain \

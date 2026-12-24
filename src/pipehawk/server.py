@@ -1,4 +1,4 @@
-"""`pipehawk api`: explain failures from your scheduler, chat bot or ticket system, over a private HTTP API."""
+"""`pipehawk api`: explain failures from your scheduler, chat bot or ticket system, over an HTTP API you run yourself."""
 from __future__ import annotations
 
 import json
@@ -64,6 +64,6 @@ ROUTES = [
 
 
 def setup(sub):
-    p = sub.add_parser("api", help="run a private HTTP API, so your own systems can use PipeHawk")
+    p = sub.add_parser("api", help="run an HTTP API on this computer, so your own systems can use PipeHawk")
     add_arguments(p, 8702)
     p.set_defaults(fn=lambda a: serve("pipehawk", __version__, ROUTES, a, (ranking.ArtifactError,)))
