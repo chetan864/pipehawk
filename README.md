@@ -2,7 +2,7 @@
 
 [Website](https://chetan864.github.io/pipehawk/) · [Guide](https://chetan864.github.io/pipehawk/guide.html) · [Runbook](https://chetan864.github.io/pipehawk/guide.html#runbook) · [Plans](https://chetan864.github.io/pipehawk/#pricing)
 
-**Features:** [Dashboard demo](https://chetan864.github.io/pipehawk/dashboard-demo.html) · [Slow-model ranking](https://chetan864.github.io/pipehawk/#rank) · [Spark plans in plain English](https://chetan864.github.io/pipehawk/#plan) · [Agents](https://chetan864.github.io/pipehawk/#agents)
+**Features:** [Dashboard demo](https://chetan864.github.io/pipehawk/dashboard-demo.html) · [Slow-model ranking](https://chetan864.github.io/pipehawk/#rank) · [Whole runs as a story](https://chetan864.github.io/pipehawk/#flow) · [Spark plans in plain English](https://chetan864.github.io/pipehawk/#plan) · [Agents](https://chetan864.github.io/pipehawk/#agents)
 
 **Get from a red pipeline to a fix without digging through logs.**
 
@@ -135,6 +135,26 @@ dbt's own `manifest.json` and `run_results.json`, opens no network connection an
 PipeHawk Pro adds cost per model (from your warehouse's query history, BigQuery's bytes billed, or
 an estimate), which models are getting slower across runs, a suggested fix for each model, and a
 CI check that fails when a model gets much slower.
+
+## See what a whole run does
+
+New to a dbt project, or looking at a run that half finished?
+
+```bash
+pipehawk flow --dbt ./my_dbt_project                               # dbt, with or without Airflow
+pipehawk flow --airflow-url http://localhost:8080 --dag daily_sales   # the latest run of an Airflow DAG
+```
+
+```
+In short        This run built 2 of 5 models from 2 source tables in 1.0 s. 1 check failed, so 3 later steps didn't run.
+
+Fix this first  stg_customers: customer_id has duplicates (3 rows)
+  Why           ... Because of this, 3 later steps didn't run: fct_orders, daily_sales and top_customers.
+```
+
+You also get every step from start to end in plain English, and `pipehawk-flow/flow.html` with a picture
+([sample](https://chetan864.github.io/pipehawk/flow-sample.html)). It uses fixed rules, calls no AI and only reads.
+Tested with dbt Core 1.12 and a live Airflow 3.1.
 
 ## Understand a Spark plan
 

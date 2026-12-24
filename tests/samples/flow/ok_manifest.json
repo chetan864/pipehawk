@@ -1,0 +1,303 @@
+{
+ "metadata": {
+  "project_name": "shop"
+ },
+ "nodes": {
+  "model.shop.top_customers": {
+   "resource_type": "model",
+   "name": "top_customers",
+   "original_file_path": "models/marts/top_customers.sql",
+   "raw_code": "select customer_id, name, sum(amount) as spent, rank() over (order by sum(amount) desc) as place from {{ ref('fct_orders') }} group by 1, 2 qualify place <= 100",
+   "depends_on": {
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "language": "sql",
+   "config": {
+    "materialized": "table"
+   }
+  },
+  "model.shop.fct_orders": {
+   "resource_type": "model",
+   "name": "fct_orders",
+   "description": "Every paid order with its customer. Finance uses this table.",
+   "original_file_path": "models/marts/fct_orders.sql",
+   "raw_code": "{{ config(materialized='incremental', unique_key='order_id') }}\nselect o.*, c.name, k.country\nfrom {{ ref('stg_orders') }} o\njoin {{ ref('stg_customers') }} c on o.customer_id = c.customer_id\nleft join {{ ref('countries') }} k using (country_code)\nwhere status = 'paid'\n{% if is_incremental() %} and day > (select max(day) from {{ this }}) {% endif %}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_orders",
+     "model.shop.stg_customers",
+     "seed.shop.countries"
+    ]
+   },
+   "language": "sql",
+   "config": {
+    "materialized": "incremental"
+   }
+  },
+  "model.shop.daily_sales": {
+   "resource_type": "model",
+   "name": "daily_sales",
+   "description": "Sales per day and country",
+   "original_file_path": "models/marts/daily_sales.sql",
+   "raw_code": "select day, country, sum(amount) as sales, count(*) as orders from {{ ref('fct_orders') }} group by 1, 2",
+   "depends_on": {
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "language": "sql",
+   "config": {
+    "materialized": "table"
+   }
+  },
+  "model.shop.stg_customers": {
+   "resource_type": "model",
+   "name": "stg_customers",
+   "description": "One row per customer",
+   "original_file_path": "models/staging/stg_customers.sql",
+   "raw_code": "select customer_id, name, country_code from {{ source('raw','raw_customers') }}",
+   "depends_on": {
+    "nodes": [
+     "source.shop.raw.raw_customers"
+    ]
+   },
+   "language": "sql",
+   "config": {
+    "materialized": "view"
+   }
+  },
+  "model.shop.stg_orders": {
+   "resource_type": "model",
+   "name": "stg_orders",
+   "description": "One row per order, cleaned",
+   "original_file_path": "models/staging/stg_orders.sql",
+   "raw_code": "select order_id, customer_id, amount, status, day from {{ source('raw','raw_orders') }}",
+   "depends_on": {
+    "nodes": [
+     "source.shop.raw.raw_orders"
+    ]
+   },
+   "language": "sql",
+   "config": {
+    "materialized": "view"
+   }
+  },
+  "snapshot.shop.customers_history": {
+   "resource_type": "snapshot",
+   "name": "customers_history",
+   "original_file_path": "snapshots/customers.sql",
+   "raw_code": "{{ config(target_schema='main', unique_key='customer_id', strategy='check', check_cols='all') }}\nselect * from {{ source('raw','raw_customers') }}\n",
+   "depends_on": {
+    "nodes": [
+     "source.shop.raw.raw_customers"
+    ]
+   },
+   "language": "sql",
+   "config": {
+    "materialized": "snapshot"
+   }
+  },
+  "seed.shop.countries": {
+   "resource_type": "seed",
+   "name": "countries",
+   "original_file_path": "seeds/countries.csv",
+   "depends_on": {
+    "nodes": []
+   },
+   "config": {
+    "materialized": "seed"
+   }
+  },
+  "test.shop.unique_fct_orders_order_id.523ddb6ce5": {
+   "resource_type": "test",
+   "name": "unique_fct_orders_order_id",
+   "original_file_path": "models/marts/marts.yml",
+   "raw_code": "{{ test_unique(**_dbt_generic_test_kwargs) }}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    },
+    "namespace": null
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.fct_orders",
+   "language": "sql",
+   "config": {
+    "materialized": "test"
+   }
+  },
+  "test.shop.not_null_fct_orders_customer_id.16fe324f7b": {
+   "resource_type": "test",
+   "name": "not_null_fct_orders_customer_id",
+   "original_file_path": "models/marts/marts.yml",
+   "raw_code": "{{ test_not_null(**_dbt_generic_test_kwargs) }}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.fct_orders"
+    ]
+   },
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('fct_orders')) }}"
+    },
+    "namespace": null
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.fct_orders",
+   "language": "sql",
+   "config": {
+    "materialized": "test"
+   }
+  },
+  "test.shop.unique_stg_orders_order_id.e3b841c71a": {
+   "resource_type": "test",
+   "name": "unique_stg_orders_order_id",
+   "original_file_path": "models/staging/src.yml",
+   "raw_code": "{{ test_unique(**_dbt_generic_test_kwargs) }}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_orders"
+    ]
+   },
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('stg_orders')) }}"
+    },
+    "namespace": null
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.stg_orders",
+   "language": "sql",
+   "config": {
+    "materialized": "test"
+   }
+  },
+  "test.shop.not_null_stg_orders_order_id.81cfe2fe64": {
+   "resource_type": "test",
+   "name": "not_null_stg_orders_order_id",
+   "original_file_path": "models/staging/src.yml",
+   "raw_code": "{{ test_not_null(**_dbt_generic_test_kwargs) }}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_orders"
+    ]
+   },
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "order_id",
+     "model": "{{ get_where_subquery(ref('stg_orders')) }}"
+    },
+    "namespace": null
+   },
+   "column_name": "order_id",
+   "attached_node": "model.shop.stg_orders",
+   "language": "sql",
+   "config": {
+    "materialized": "test"
+   }
+  },
+  "test.shop.unique_stg_customers_customer_id.c7614daada": {
+   "resource_type": "test",
+   "name": "unique_stg_customers_customer_id",
+   "original_file_path": "models/staging/src.yml",
+   "raw_code": "{{ test_unique(**_dbt_generic_test_kwargs) }}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_customers"
+    ]
+   },
+   "test_metadata": {
+    "name": "unique",
+    "kwargs": {
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('stg_customers')) }}"
+    },
+    "namespace": null
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.stg_customers",
+   "language": "sql",
+   "config": {
+    "materialized": "test"
+   }
+  },
+  "test.shop.not_null_stg_customers_customer_id.e2cfb1f9aa": {
+   "resource_type": "test",
+   "name": "not_null_stg_customers_customer_id",
+   "original_file_path": "models/staging/src.yml",
+   "raw_code": "{{ test_not_null(**_dbt_generic_test_kwargs) }}",
+   "depends_on": {
+    "nodes": [
+     "model.shop.stg_customers"
+    ]
+   },
+   "test_metadata": {
+    "name": "not_null",
+    "kwargs": {
+     "column_name": "customer_id",
+     "model": "{{ get_where_subquery(ref('stg_customers')) }}"
+    },
+    "namespace": null
+   },
+   "column_name": "customer_id",
+   "attached_node": "model.shop.stg_customers",
+   "language": "sql",
+   "config": {
+    "materialized": "test"
+   }
+  }
+ },
+ "sources": {
+  "source.shop.raw.raw_orders": {
+   "resource_type": "source",
+   "name": "raw_orders",
+   "original_file_path": "models/staging/src.yml",
+   "config": {
+    "materialized": null
+   }
+  },
+  "source.shop.raw.raw_customers": {
+   "resource_type": "source",
+   "name": "raw_customers",
+   "original_file_path": "models/staging/src.yml",
+   "config": {
+    "materialized": null
+   }
+  }
+ },
+ "exposures": {
+  "exposure.shop.sales_dashboard": {
+   "resource_type": "exposure",
+   "name": "sales_dashboard",
+   "original_file_path": "models/marts/marts.yml",
+   "depends_on": {
+    "nodes": [
+     "model.shop.daily_sales",
+     "model.shop.top_customers"
+    ]
+   },
+   "type": "dashboard",
+   "owner": {
+    "email": "fin@example.com",
+    "name": "Finance"
+   },
+   "config": {
+    "materialized": null
+   }
+  }
+ }
+}

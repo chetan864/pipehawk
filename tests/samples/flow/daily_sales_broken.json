@@ -1,0 +1,266 @@
+{
+ "tasks": [
+  {
+   "task_id": "daily_only",
+   "downstream_task_ids": [
+    "publish"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.empty",
+    "class_name": "EmptyOperator"
+   },
+   "operator_name": "EmptyOperator",
+   "doc_md": null
+  },
+  {
+   "task_id": "dbt_build",
+   "downstream_task_ids": [
+    "is_month_end",
+    "region"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.bash",
+    "class_name": "BashOperator"
+   },
+   "operator_name": "BashOperator",
+   "doc_md": "Runs dbt build for the shop project"
+  },
+  {
+   "task_id": "flaky",
+   "downstream_task_ids": [
+    "publish"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.decorators.python",
+    "class_name": "_PythonDecoratedOperator"
+   },
+   "operator_name": "@task",
+   "doc_md": null
+  },
+  {
+   "task_id": "is_month_end",
+   "downstream_task_ids": [
+    "month_report",
+    "daily_only"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.decorators.branch_python",
+    "class_name": "_BranchPythonDecoratedOperator"
+   },
+   "operator_name": "@task.branch",
+   "doc_md": null
+  },
+  {
+   "task_id": "load_customers",
+   "downstream_task_ids": [
+    "dbt_build"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.bash",
+    "class_name": "BashOperator"
+   },
+   "operator_name": "BashOperator",
+   "doc_md": null
+  },
+  {
+   "task_id": "load_orders",
+   "downstream_task_ids": [
+    "flaky",
+    "dbt_build"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.bash",
+    "class_name": "BashOperator"
+   },
+   "operator_name": "BashOperator",
+   "doc_md": null
+  },
+  {
+   "task_id": "month_report",
+   "downstream_task_ids": [
+    "publish"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.bash",
+    "class_name": "BashOperator"
+   },
+   "operator_name": "BashOperator",
+   "doc_md": null
+  },
+  {
+   "task_id": "publish",
+   "downstream_task_ids": [],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.empty",
+    "class_name": "EmptyOperator"
+   },
+   "operator_name": "EmptyOperator",
+   "doc_md": null
+  },
+  {
+   "task_id": "region",
+   "downstream_task_ids": [
+    "publish"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.decorators.python",
+    "class_name": "_PythonDecoratedOperator"
+   },
+   "operator_name": "@task",
+   "doc_md": null
+  },
+  {
+   "task_id": "start",
+   "downstream_task_ids": [
+    "load_customers",
+    "load_orders"
+   ],
+   "class_ref": {
+    "module_path": "airflow.providers.standard.operators.empty",
+    "class_name": "EmptyOperator"
+   },
+   "operator_name": "EmptyOperator",
+   "doc_md": null
+  }
+ ],
+ "instances": [
+  {
+   "task_id": "start",
+   "state": "success",
+   "start_date": "2026-12-24T14:35:38.647325Z",
+   "end_date": "2026-12-24T14:35:38.647329Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 1,
+   "map_index": -1,
+   "operator": "EmptyOperator"
+  },
+  {
+   "task_id": "load_orders",
+   "state": "success",
+   "start_date": "2026-12-24T14:35:39.847258Z",
+   "end_date": "2026-12-24T14:35:44.090933Z",
+   "scheduled_when": "2026-12-24T14:35:39.687628Z",
+   "queued_when": "2026-12-24T14:35:39.709772Z",
+   "try_number": 1,
+   "map_index": -1,
+   "operator": "BashOperator"
+  },
+  {
+   "task_id": "load_customers",
+   "state": "failed",
+   "start_date": "2026-12-24T14:35:39.831380Z",
+   "end_date": "2026-12-24T14:35:40.077030Z",
+   "scheduled_when": "2026-12-24T14:35:39.687628Z",
+   "queued_when": "2026-12-24T14:35:39.709772Z",
+   "try_number": 1,
+   "map_index": -1,
+   "operator": "BashOperator"
+  },
+  {
+   "task_id": "dbt_build",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:40.879866Z",
+   "end_date": "2026-12-24T14:35:40.879866Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": -1,
+   "operator": "BashOperator"
+  },
+  {
+   "task_id": "is_month_end",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:41.951793Z",
+   "end_date": "2026-12-24T14:35:41.951793Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": -1,
+   "operator": "_BranchPythonDecoratedOperator"
+  },
+  {
+   "task_id": "daily_only",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:42.015442Z",
+   "end_date": "2026-12-24T14:35:42.015442Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": -1,
+   "operator": "EmptyOperator"
+  },
+  {
+   "task_id": "month_report",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:42.017775Z",
+   "end_date": "2026-12-24T14:35:42.017775Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": -1,
+   "operator": "BashOperator"
+  },
+  {
+   "task_id": "publish",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:42.020315Z",
+   "end_date": "2026-12-24T14:35:42.020315Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": -1,
+   "operator": "EmptyOperator"
+  },
+  {
+   "task_id": "flaky",
+   "state": "success",
+   "start_date": "2026-12-24T14:35:46.437856Z",
+   "end_date": "2026-12-24T14:35:46.567503Z",
+   "scheduled_when": "2026-12-24T14:35:46.356906Z",
+   "queued_when": "2026-12-24T14:35:46.372868Z",
+   "try_number": 2,
+   "map_index": -1,
+   "operator": "_PythonDecoratedOperator"
+  },
+  {
+   "task_id": "region",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:41.955466Z",
+   "end_date": "2026-12-24T14:35:41.955466Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": 0,
+   "operator": "_PythonDecoratedOperator"
+  },
+  {
+   "task_id": "region",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:41.957612Z",
+   "end_date": "2026-12-24T14:35:41.957612Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": 1,
+   "operator": "_PythonDecoratedOperator"
+  },
+  {
+   "task_id": "region",
+   "state": "upstream_failed",
+   "start_date": "2026-12-24T14:35:41.959638Z",
+   "end_date": "2026-12-24T14:35:41.959638Z",
+   "scheduled_when": null,
+   "queued_when": null,
+   "try_number": 0,
+   "map_index": 2,
+   "operator": "_PythonDecoratedOperator"
+  }
+ ],
+ "run": {
+  "dag_run_id": "manual__2026-12-24T14:35:37.180645+00:00",
+  "state": "failed",
+  "start_date": "2026-12-24T14:35:38.632778Z",
+  "end_date": "2026-12-24T14:35:46.620923Z"
+ }
+}

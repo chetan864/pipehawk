@@ -1,0 +1,87 @@
+{
+ "elapsed_time": 0.4558744430541992,
+ "results": [
+  {
+   "unique_id": "model.shop.stg_customers",
+   "status": "success",
+   "execution_time": 0.17983222007751465,
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T14:31:44.906880Z",
+     "completed_at": "2026-12-24T14:31:44.931676Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T14:31:44.932375Z",
+     "completed_at": "2026-12-24T14:31:45.082372Z"
+    }
+   ],
+   "adapter_response": {
+    "_message": "OK"
+   },
+   "message": "OK",
+   "failures": null
+  },
+  {
+   "unique_id": "model.shop.stg_orders",
+   "status": "success",
+   "execution_time": 0.1733107566833496,
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T14:31:44.916159Z",
+     "completed_at": "2026-12-24T14:31:44.935472Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T14:31:44.936206Z",
+     "completed_at": "2026-12-24T14:31:45.084514Z"
+    }
+   ],
+   "adapter_response": {
+    "_message": "OK"
+   },
+   "message": "OK",
+   "failures": null
+  },
+  {
+   "unique_id": "model.shop.fct_orders",
+   "status": "error",
+   "execution_time": 0.09460210800170898,
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T14:31:45.097002Z",
+     "completed_at": "2026-12-24T14:31:45.104670Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T14:31:45.105588Z",
+     "completed_at": "2026-12-24T14:31:45.184133Z"
+    }
+   ],
+   "adapter_response": {},
+   "message": "Runtime Error in model fct_orders (models/marts/fct_orders.sql)\n  Binder Error: Referenced column \"order_status\" not found in FROM clause!\n  Candidate bindings: \"order_id\", \"c.customer_id\", \"o.customer_id\", \"amount\"\n  \n  LINE 15: where order_status = 'paid'\n                 ^^^^^^^^^^^^",
+   "failures": null
+  },
+  {
+   "unique_id": "model.shop.daily_sales",
+   "status": "skipped",
+   "execution_time": 0,
+   "timing": [],
+   "adapter_response": {},
+   "message": null,
+   "failures": null
+  },
+  {
+   "unique_id": "model.shop.top_customers",
+   "status": "skipped",
+   "execution_time": 0,
+   "timing": [],
+   "adapter_response": {},
+   "message": null,
+   "failures": null
+  }
+ ]
+}

@@ -9,6 +9,7 @@ from . import __version__, ranking
 from .apihost import ApiError, Route, add_arguments, need, rows, serve
 from .brief import make_brief
 from .classify import diagnose
+from .flow import dbt_flow
 from .models import Failure
 from .patterns import all_patterns
 from .pii import mask_diagnosis
@@ -54,6 +55,13 @@ def plan(body, q):
     return explain_plan(need(body, "plan", str, "the text that df.explain() printed"), True, str(body.get("name") or "")[:300]).to_dict()
 
 
+def flow(body, q):
+    res = body.get("run_results")
+    if res is not None and not isinstance(res, dict):
+        raise ApiError(400, "'run_results' must be the contents of dbt's run_results.json")
+    return dbt_flow(need(body, "manifest", dict, "the contents of dbt's manifest.json"), res).to_dict()
+
+
 def patterns(body, q):
     return {"patterns": [{"id": p.id, "category": p.category, "title": p.title} for p in all_patterns()]}
 
@@ -65,6 +73,10 @@ ROUTES = [
           {"log": "INFO start\nERROR - permission denied for table orders", "max_tokens": 1500}),
     Route("POST", "/v1/rank", "Which dbt models make your run slow, from dbt's own run files", rank,
           {"manifest": {"nodes": {}}, "run_results": [{"results": []}]}),
+    Route("POST", "/v1/flow", "What a whole dbt run does, from start to end, and what to fix first", flow,
+          {"manifest": {"nodes": {"model.shop.orders": {"resource_type": "model", "name": "orders", "config": {"materialized": "table"},
+                                                        "raw_code": "select 1", "depends_on": {"nodes": []}}}},
+           "run_results": {"results": [{"unique_id": "model.shop.orders", "status": "success", "execution_time": 2.5}]}}),
     Route("POST", "/v1/plan", "A Spark plan in plain English, with what to fix first", plan,
           {"plan": "== Physical Plan ==\nCartesianProduct\n:- LocalTableScan [a#1]\n+- LocalTableScan [b#2]"}),
     Route("GET", "/v1/patterns", "Every failure PipeHawk knows", patterns),

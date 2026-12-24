@@ -22,6 +22,7 @@ EXAMPLES = """examples:
   cat task.log | pipehawk explain -
   pipehawk brief task.log        (a short version of the log for an AI assistant)
   pipehawk rank --dbt ./my_dbt_project   (which dbt models make the run slow)
+  pipehawk flow --dbt ./my_dbt_project   (what the whole run does, with a picture)
   pipehawk plan plan.txt        (a Spark plan in plain English, with a picture)
 
 Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD,
@@ -182,6 +183,30 @@ def cmd_rank(a) -> int:
     return code
 
 
+def cmd_flow(a) -> int:
+    from . import flow, ranking
+    try:
+        if a.airflow_url:
+            if not a.dag:
+                raise SystemExit("--airflow-url needs --dag, the name of the DAG to explain.")
+            from .collect.airflow import AirflowAPI
+            api = AirflowAPI(a.airflow_url, user=os.environ.get("PIPEHAWK_AIRFLOW_USER"), password=os.environ.get("PIPEHAWK_AIRFLOW_PASSWORD"),
+                             token=os.environ.get("PIPEHAWK_AIRFLOW_TOKEN"))
+            rep = flow.airflow_flow_from(api, a.dag, a.run, a.mask)
+        else:
+            rep = flow.dbt_flow_from(a.dbt or ".", a.mask)
+    except (ranking.ArtifactError, RuntimeError, OSError) as e:
+        raise SystemExit(f"pipehawk: {e}")
+    print(flow.to_json(rep) if a.json else flow.to_text(rep))
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+        path = os.path.join(a.out, "flow.html")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(flow.to_html(rep))
+        print(f"\nSaved the picture and the story: {path}", file=sys.stderr)
+    return 1 if a.fail_on_problem and any(f.level == "high" for f in rep.findings) else 0
+
+
 def cmd_plan(a) -> int:
     from . import planparse, sparkplan
     if bool(a.file) == bool(a.event_log):
@@ -319,6 +344,22 @@ def main(argv=None) -> int:
     r.add_argument("--json", action="store_true", help="print JSON for other tools")
     r.add_argument("--out", default="pipehawk-rank", help="folder for rank.html and rank.json ('' to skip)")
     r.set_defaults(fn=cmd_rank)
+
+    w = sub.add_parser("flow", help="explain a whole dbt run or Airflow DAG from start to end, with a picture (no AI is called)",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""dbt, however you run it (by hand, in CI or from Airflow):
+  pipehawk flow --dbt ./my_dbt_project      after dbt build, dbt run or dbt compile
+Airflow 2 or 3:
+  pipehawk flow --airflow-url http://localhost:8080 --dag daily_sales      its latest run
+Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD, or PIPEHAWK_AIRFLOW_TOKEN.""")
+    w.add_argument("--dbt", metavar="PATH", help="dbt project folder or target folder (default: current folder)")
+    w.add_argument("--airflow-url", metavar="URL", help="Airflow web server URL (REST API, read only)")
+    w.add_argument("--dag", help="with --airflow-url: the DAG to explain")
+    w.add_argument("--run", metavar="RUN_ID", help="with --airflow-url: this run (default: the latest)")
+    w.add_argument("--json", action="store_true", help="print JSON for other tools")
+    w.add_argument("--out", default="pipehawk-flow", help="folder for flow.html, which has the picture ('' to skip)")
+    w.add_argument("--fail-on-problem", action="store_true", help="exit with code 1 if something failed, for CI")
+    w.add_argument("--show-pii", dest="mask", action="store_false", default=True, help="keep personal data from messages and descriptions (secrets are still removed)")
+    w.set_defaults(fn=cmd_flow)
 
     s = sub.add_parser("plan", help="explain a Spark plan in plain English, with a picture (no AI is called)",
                        formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""save the plan first, in your notebook or script:

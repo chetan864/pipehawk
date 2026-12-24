@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipehawk"
-version = "0.5.0"
-description = "Explains why your Airflow task or dbt model failed, in plain English, with the fix, ranks the dbt models that make your run slow, and explains Spark plans with a picture. Local only: no account, no server."
+version = "0.6.0"
+description = "Explains why your Airflow task or dbt model failed, in plain English, with the fix, ranks the dbt models that make your run slow, and explains dbt runs, Airflow DAGs and Spark plans with a picture. Local only: no account, no server."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
