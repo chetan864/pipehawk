@@ -64,9 +64,10 @@ class Keys:
             if self.path:
                 try:
                     self.refresh()
-                except (OSError, ValueError):
-                    self.keys = []                       # a missing or broken key file lets nobody in
-                    self.stamp = None
+                except (OSError, ValueError) as e:       # a missing or broken key file lets nobody in
+                    if self.keys or self.stamp:
+                        print("api: nobody can call until the key file is mended: %s" % e, file=sys.stderr, flush=True)
+                    self.keys, self.stamp = [], None
             found, sent, today = None, digest(token), dt.datetime.now(dt.timezone.utc).date().isoformat()
             for k in self.keys:
                 if hmac.compare_digest(sent, k["sha256"]) and k.get("expires", "9999") >= today:
@@ -86,11 +87,28 @@ class Keys:
 
 
 def read_keys(path):
-    with open(path, encoding="utf-8") as f:
-        keys = json.load(f)["keys"]
+    with open(path, encoding="utf-8-sig") as f:
+        data = json.load(f)
+    keys, names = data.get("keys") if isinstance(data, dict) else None, set()
+    if not isinstance(keys, list):
+        raise ValueError('%s must look like {"keys": [...]}' % path)
     for k in keys:
-        if not (isinstance(k.get("name"), str) and len(k.get("sha256", "")) == 64 and isinstance(k.get("calls", ["*"]), list)):
-            raise ValueError("%s: every key needs a name and a sha256" % path)
+        name = k.get("name") if isinstance(k, dict) else None
+        if not isinstance(name, str) or not name or name in names:
+            raise ValueError("%s: every key needs a name of its own" % path)
+        names.add(name)
+        sha, most, calls = k.get("sha256"), k.get("per_minute", 1), k.get("calls", ["*"])
+        if not isinstance(sha, str) or len(sha) != 64 or set(sha) - set("0123456789abcdef"):
+            raise ValueError("%s: key %s has a damaged sha256" % (path, name))
+        if type(most) is not int or most < 1:
+            raise ValueError("%s: key %s: per_minute must be a whole number, 1 or more" % (path, name))
+        if not isinstance(calls, list) or not all(isinstance(c, str) for c in calls):
+            raise ValueError("%s: key %s: calls must be a list of text" % (path, name))
+        try:
+            if "expires" in k and dt.date.fromisoformat(k["expires"]).isoformat() != k["expires"]:
+                raise ValueError
+        except (ValueError, TypeError):
+            raise ValueError("%s: key %s: expires must be a date such as 2027-01-31" % (path, name)) from None
     return keys
 
 
@@ -218,9 +236,12 @@ def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_err
 
         def reply(self, status, data, close=False):
             if log and self.key:                 # who, which call and how it went. Never what was in it
-                with log_lock, open(log, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "key": self.key["name"],
-                                        "call": self.command + " " + self.at, "status": status}) + "\n")
+                try:
+                    with log_lock, open(log, "a", encoding="utf-8") as f:
+                        f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "key": self.key["name"],
+                                            "call": self.command + " " + self.at, "status": status}) + "\n")
+                except OSError as e:
+                    print("%s api: can't write the log (%s)" % (tool, e.strerror), file=sys.stderr, flush=True)
             raw = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -233,13 +254,19 @@ def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_err
                 self.send_header("Connection", "close")
                 self.close_connection = True
             self.end_headers()
-            self.wfile.write(raw)
+            if self.command != "HEAD":
+                self.wfile.write(raw)
+
+        def send_error(self, code, message=None, explain=None):     # the server's own complaints, as JSON too
+            self.key, self.command = None, getattr(self, "command", None) or "GET"
+            self.reply(405 if code == 501 else code, {"error": "this address takes GET, HEAD and POST only" if code == 501
+                                                      else message or "the request couldn't be read"}, close=True)
 
         def body(self):
             if self.headers.get("Transfer-Encoding"):
                 raise ApiError(411, "send a Content-Length, not a chunked body")
             size = self.headers.get("Content-Length", "")
-            if not size.isdigit():
+            if not (size.isascii() and size.isdigit() and len(size) < 12):
                 raise ApiError(411, "send a Content-Length")
             if int(size) > MAX_BODY:
                 raise ApiError(413, "a request may be at most %d MB" % (MAX_BODY // 1048576))
@@ -255,13 +282,18 @@ def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_err
 
         def handle_call(self, method):
             self.key = None
-            url = urlsplit(self.path)
+            try:
+                url = urlsplit(self.path)
+            except ValueError:
+                return self.reply(400, {"error": "the address couldn't be read"}, close=True)
+            if method == "GET" and (self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length", "0") != "0"):
+                self.close_connection = True         # a GET's body is never read, so nothing may follow it here
             if method == "GET" and url.path == "/health":
                 return self.reply(200, {"ok": True, "tool": tool, "version": version})
             if method == "GET" and url.path == "/openapi.json":
                 return self.reply(200, spec)
             sent = self.headers.get("Authorization", "")
-            key = keys.who(sent[7:]) if sent.startswith("Bearer ") else None
+            key = keys.who(sent[7:].strip()) if sent[:7].lower() == "bearer " else None
             if key is None:
                 return self.reply(401, {"error": "send your token in the header  Authorization: Bearer YOUR-TOKEN"}, close=True)
             self.key, self.at = key, url.path if url.path in known else "/v1/jobs" if url.path.startswith("/v1/jobs/") else "unknown"
@@ -294,6 +326,8 @@ def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_err
 
         def do_GET(self):
             self.handle_call("GET")
+
+        do_HEAD = do_GET
 
         def do_POST(self):
             self.handle_call("POST")
@@ -333,14 +367,17 @@ def manage_keys(tool, routes, a):
         write_keys(a.keys, left)
         print("Removed %s. It stops working at once." % a.remove_key)
         return 0
+    if not a.new_key.strip():
+        print("%s: give the key a name, such as --new-key billing-app" % tool, file=sys.stderr)
+        return 4
     if any(k["name"] == a.new_key for k in keys):
         print("%s: there is already a key called %s. Remove it first." % (tool, a.new_key), file=sys.stderr)
         return 4
     real = {"*", "GET *", "POST *"} | {r.method + " " + r.path for r in routes}
     wrong = [c for c in a.calls or [] if c not in real]
-    if wrong or (a.days is not None and a.days < 1) or (a.per_minute is not None and a.per_minute < 1):
+    if wrong or (a.days is not None and not 1 <= a.days <= 36500) or (a.per_minute is not None and a.per_minute < 1):
         print("%s: %s" % (tool, "no such call: %s. Choose from: %s" % (", ".join(wrong), ", ".join(sorted(real))) if wrong
-                          else "--days and --per-minute must be 1 or more"), file=sys.stderr)
+                          else "--days must be 1 to 36500, and --per-minute 1 or more"), file=sys.stderr)
         return 4
     token, key = secrets.token_urlsafe(32), {"name": a.new_key, "calls": a.calls or ["*"]}
     key["sha256"] = digest(token)
@@ -354,16 +391,28 @@ def manage_keys(tool, routes, a):
 
 
 def serve(tool, version, routes, a, user_errors=()):
-    if (a.new_key or a.remove_key) and not a.keys:
+    if (a.new_key is not None or a.remove_key) and not a.keys:
         print("%s: add --keys and a file name, such as --keys hawk-keys.json" % tool, file=sys.stderr)
         return 4
     try:
-        if a.new_key or a.remove_key:
+        if a.new_key is not None or a.remove_key:
             return manage_keys(tool, routes, a)
         keys = Keys(path=a.keys) if a.keys else None
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        print("%s: can't use the key file %s (%s). Make one with --new-key." % (tool, a.keys, type(e).__name__), file=sys.stderr)
+    except FileNotFoundError:
+        print("%s: no key file at %s. Make one with --new-key." % (tool, a.keys), file=sys.stderr)
         return 4
+    except (OSError, ValueError) as e:
+        print("%s: can't use the key file: %s" % (tool, e), file=sys.stderr)
+        return 4
+    if not 0 <= a.port <= 65535:
+        print("%s: --port must be from 0 to 65535" % tool, file=sys.stderr)
+        return 4
+    if a.log:
+        try:
+            open(a.log, "a", encoding="utf-8").close()
+        except OSError as e:
+            print("%s: can't write the log %s (%s)" % (tool, a.log, e.strerror), file=sys.stderr)
+            return 4
     token = "" if keys else os.environ.get(TOKEN_ENV, "")
     made = not token and not keys
     if a.host not in LOCAL:
