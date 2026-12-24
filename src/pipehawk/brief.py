@@ -12,7 +12,7 @@ from operator import eq
 from .classify import diagnose
 from .collect.airflow import flatten
 from .models import Failure
-from .pii import mask
+from .pii import _PEM, _SECRETS, clean, mask  # noqa: F401
 
 DEFAULT_TOKENS = 2000
 MIN_TOKENS = 500
@@ -24,19 +24,6 @@ MAX_COMPARE = 200       # patterns of one shape a line is compared with, so odd 
 
 # ------------------------------------------------------------------ clean: secrets, personal data
 
-_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
-                  r"(?:.{0,10000}?-----END [A-Z ]*PRIVATE KEY-----|(?:\s*[A-Za-z0-9+/=]{30,})*)", re.S)
-_SECRETS = [
-    (re.compile(r"\b([a-z][a-z0-9+.-]{1,30}://[^\s:/@]{0,200}):[^\s/]{1,400}@", re.I), r"\1:<secret>@"),
-    (re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}", re.I), r"\1 <secret>"),
-    (re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"), "<secret>"),
-    (re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"), "<secret>"),
-    (re.compile(r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|sk-|sk_live_|rk_live_|dapi|AIza)[\w-]{16,}"),
-     "<secret>"),
-    (re.compile(r"""((?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key(?:[_-]?id)?|"""
-                r"""private[_-]?key|account[_-]?key|credentials?|sig|signature)\\?["']?\s*[=:]\s*)"""
-                r"""(?:\\?"[^"]*"|'[^']*'|(?!<secret>)[^\s;&"']+)""", re.I), r"\1<secret>"),
-]
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?")
 # control characters, and invisible or direction-changing ones that can hide text from a person
 _HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
@@ -46,13 +33,6 @@ def _tidy(text: str) -> str:
     text = _ANSI.sub("", (text or "").replace("\r\n", "\n").replace("\r", "\n"))
     # keep the line breaks of a removed key, so line numbers stay right
     return _HIDDEN.sub("", _PEM.sub(lambda m: "<secret>" + "\n" * m.group(0).count("\n"), text))
-
-
-def clean(line: str, pii: bool = True) -> str:
-    """One line without secrets and, unless pii is False, without personal data."""
-    for rx, to in _SECRETS:
-        line = rx.sub(to, line)
-    return mask(line) if pii else line
 
 
 # ------------------------------------------------------------------ patterns

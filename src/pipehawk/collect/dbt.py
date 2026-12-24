@@ -9,8 +9,9 @@ from typing import Optional
 from ..models import Failure
 from . import read_text
 
-FAILED = {"error", "fail", "runtime error"}
+FAILED = {"error", "fail", "runtime error", "partial success"}      # partial success: some batches are missing
 PASSED = {"success", "pass"}
+QUIET = {"skipped", "warn", "no-op", "reused"}                       # neither; any status dbt adds later counts as failed
 
 
 class DbtError(RuntimeError):
@@ -34,23 +35,27 @@ def load_manifest(target: Path) -> Optional[dict]:
     if not m.exists():
         return None
     try:
-        return json.loads(m.read_text(encoding="utf-8"))
+        man = json.loads(m.read_bytes())           # bytes: json finds UTF-16 and a byte order mark by itself
     except ValueError:
         return None
+    return man if isinstance(man, dict) and isinstance(man.get("nodes", {}), dict) else None
 
 
 def failures(path, include_warn: bool = False) -> tuple:
     """Return (failures, run_info). run_info has counts and the skipped nodes."""
     target = find_target(path)
     try:
-        rr = json.loads((target / "run_results.json").read_text(encoding="utf-8"))
+        rr = json.loads((target / "run_results.json").read_bytes())
     except ValueError:
         raise DbtError("run_results.json is not valid JSON (was the run interrupted?).") from None
+    if not isinstance(rr, dict) or not isinstance(rr.get("results") or [], list):
+        raise DbtError("run_results.json doesn't look like a dbt run_results file.")
     manifest = load_manifest(target) or {}
     nodes = manifest.get("nodes", {})
-    statuses = {"warn"} | FAILED if include_warn else FAILED
     out, skipped, passed, counts = [], [], [], {}
-    for r in rr.get("results", []):
+    for r in rr.get("results") or []:
+        if not isinstance(r, dict):
+            continue
         status = str(r.get("status", "")).lower()
         counts[status] = counts.get(status, 0) + 1
         uid = r.get("unique_id", "")
@@ -60,9 +65,11 @@ def failures(path, include_warn: bool = False) -> tuple:
         if status in PASSED:
             passed.append(uid)
             continue
-        if status not in statuses:
+        if status in QUIET and not (status == "warn" and include_warn):
             continue
-        node = nodes.get(uid, {})
+        node = nodes.get(uid)
+        node = node if isinstance(node, dict) else {}
+        dep = node.get("depends_on")
         ntype = node.get("resource_type") or uid.split(".")[0]
         msg = r.get("message") or ""
         log = msg
@@ -77,7 +84,7 @@ def failures(path, include_warn: bool = False) -> tuple:
             "relation": r.get("relation_name") or node.get("relation_name"),
             "file": node.get("original_file_path"),
             "compiled": compiled,
-            "depends_on": (node.get("depends_on") or {}).get("nodes", []),
+            "depends_on": (dep.get("nodes") or []) if isinstance(dep, dict) else [],
             "attached_node": node.get("attached_node"),
             "target": str(target),
         }

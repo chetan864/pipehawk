@@ -9,8 +9,22 @@ MAX_BYTES = 5_000_000   # a bigger log is read as its first HEAD_BYTES and its l
 HEAD_BYTES = 1_000_000  # Spark and Java put the first, real error near the top of a long log
 
 
-def _decode(data: bytes) -> str:
-    return data.decode("utf-8", errors="replace")
+def _encoding(head: bytes) -> str:
+    """PowerShell's `>` saves UTF-16, which read as UTF-8 shows no errors at all."""
+    if head.startswith(b"\xff\xfe"):
+        return "utf-16-le"
+    if head.startswith(b"\xfe\xff"):
+        return "utf-16-be"
+    if len(head) > 3 and head[:2000].count(0) * 4 > len(head[:2000]):        # no mark, but every other byte is zero
+        return "utf-16-le" if head[1] == 0 else "utf-16-be"
+    return "utf-8"
+
+
+def _decode(data: bytes, enc: str = "utf-8", at: int = 0) -> str:
+    if enc != "utf-8" and at % 2:              # cut in the middle of a character
+        data = data[1:]
+    text = data.decode(enc, errors="replace")
+    return text[1:] if text.startswith("\ufeff") else text
 
 
 def read_text(path, max_bytes: int = None) -> str:
@@ -34,16 +48,19 @@ def read_text(path, max_bytes: int = None) -> str:
                 tail.add(chunk)
         rest = tail.get()
         if total <= max_bytes:
-            return _decode(head + rest)
-        return _decode(head) + _gap(total - len(head) - len(rest)) + _decode(rest)
+            return _decode(head + rest, _encoding(head))
+        enc = _encoding(head)
+        return _decode(head, enc) + _gap(total - len(head) - len(rest)) + _decode(rest, enc, total - len(rest))
     size = p.stat().st_size
     with open(p, "rb") as fh:
         if size <= max_bytes:
-            return _decode(fh.read())
+            data = fh.read()
+            return _decode(data, _encoding(data))
         head = fh.read(head_bytes)
         fh.seek(size - (max_bytes - head_bytes))
         tail = fh.read()
-    return _decode(head) + _gap(size - len(head) - len(tail)) + _decode(tail)
+    enc = _encoding(head)
+    return _decode(head, enc) + _gap(size - len(head) - len(tail)) + _decode(tail, enc, size - len(tail))
 
 
 def _gap(n: int) -> str:

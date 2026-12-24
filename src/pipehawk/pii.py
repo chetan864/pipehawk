@@ -68,17 +68,49 @@ def mask(text: str) -> str:
     return text
 
 
-def mask_diagnosis(d):
-    """A copy of a Diagnosis with personal data masked in everything people will read.
-    The original (used locally) is not changed."""
+# Passwords, keys and tokens. These never belong in a report, so they go even when personal data may stay.
+_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
+                  r"(?:.{0,10000}?-----END [A-Z ]*PRIVATE KEY-----|(?:\s*[A-Za-z0-9+/=]{30,})*)", re.S)
+_SECRETS = [
+    (re.compile(r"""\b([a-z][a-z0-9+.-]{1,30}://[^\s:/@]{0,200}):[^\s"\'<>]{1,400}@""", re.I), r"\1:<secret>@"),
+    (re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}", re.I), r"\1 <secret>"),
+    (re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"), "<secret>"),
+    (re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"), "<secret>"),
+    (re.compile(r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|sk-|sk_live_|rk_live_|dapi|AIza)[\w-]{16,}"),
+     "<secret>"),
+    (re.compile(r"""((?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key(?:[_-]?id)?|"""
+                r"""private[_-]?key|account[_-]?key|credentials?|sig|signature)\\?["']?\s*[=:]\s*)"""
+                r"""(?:\\?"[^"]*"|'[^']*'|(?!<secret>)[^\s;&"']+)""", re.I), r"\1<secret>"),
+]
+
+
+def clean(line: str, pii: bool = True) -> str:
+    """Text without secrets and, unless pii is False, without personal data."""
+    if not line:
+        return line
+    line = _PEM.sub(lambda m: "<secret>" + "\n" * m.group(0).count("\n"), line)
+    for rx, to in _SECRETS:
+        line = rx.sub(to, line)
+    return mask(line) if pii else line
+
+
+def mask_diagnosis(d, pii: bool = True):
+    """A copy of a Diagnosis without secrets and, unless pii is False, with personal data masked, in everything
+    people will read. The original (used locally) is not changed."""
+    def c(x):
+        return clean(x, pii) if isinstance(x, str) else x
     m = copy.copy(d)
-    m.title, m.cause = mask(d.title), mask(d.cause)
-    m.fix = [mask(x) for x in d.fix]
-    m.sections = [(h, [mask(x) for x in ls]) for h, ls in d.sections]
-    if d.primary is not None:
-        m.primary = copy.copy(d.primary)
-        m.primary.line = mask(d.primary.line)
+    m.title, m.cause = c(d.title), c(d.cause)
+    m.fix = [c(x) for x in d.fix]
+    m.sections = [(h, [c(x) for x in ls]) for h, ls in d.sections]
+
+    def match(x):
+        x = copy.copy(x)
+        x.line, x.groups = c(x.line), {k: c(v) for k, v in (x.groups or {}).items()}
+        return x
+    m.primary = match(d.primary) if d.primary is not None else None
+    m.others = [match(x) for x in d.others]
     f = copy.copy(d.failure)
-    f.log = mask(d.failure.log)
+    f.log, f.label, f.log_path = c(f.log), c(f.label), c(f.log_path)
     m.failure = f
     return m

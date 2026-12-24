@@ -32,10 +32,9 @@ def on_failure(context: dict) -> None:
                         "`airflow dags test`). Explain it afterwards with: pipehawk explain "
                         "--airflow-url <url> --dag %s", f.dag_id, f.task_id, f.dag_id)
             return
-        d = diagnose(f)
-        if os.environ.get("PIPEHAWK_SHOW_PII", "").strip().lower() not in ("1", "true", "yes"):
-            from .pii import mask_diagnosis
-            d = mask_diagnosis(d)
+        from .pii import mask_diagnosis
+        show = os.environ.get("PIPEHAWK_SHOW_PII", "").strip().lower() in ("1", "true", "yes")
+        d = mask_diagnosis(diagnose(f), pii=not show)          # passwords and keys go either way
         text = render(d)
         log.error("\n%s", text)
         for name, err in notify([d]):

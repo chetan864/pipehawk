@@ -336,22 +336,44 @@ BUILTIN = [
 ]
 
 
-def load_custom(path=None) -> list:
-    """Load user patterns from ~/.pipehawk/patterns.json (a list of objects with the same fields)."""
+# A repeat inside a repeated group, like (a+)+, can take hours on one long line.
+_HEAVY = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,)")
+
+
+def load_custom(path=None, problems: Optional[list] = None) -> list:
+    """Load user patterns from ~/.pipehawk/patterns.json (a list of objects with the same fields). What had to be left
+    out, and why, goes into problems."""
     p = path or (home() / "patterns.json")
+    problems = problems if problems is not None else []
     try:
-        raw = json.loads(p.read_text())
-    except (OSError, ValueError):
+        raw = json.loads(p.read_bytes())
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as e:
+        problems.append(f"{p} can't be used, so your own patterns are off: {e}")
+        return []
+    if not isinstance(raw, list):
+        problems.append(f"{p} must be a list of patterns. See: pipehawk patterns --help-custom")
         return []
     out = []
-    for item in raw if isinstance(raw, list) else []:
+    for n, item in enumerate(raw, 1):
         try:
+            regexes = item["regexes"]
+            if not isinstance(regexes, list) or not regexes or not all(isinstance(r, str) for r in regexes):
+                raise TypeError('"regexes" must be a list of texts')
+            heavy = next((r for r in regexes if _HEAVY.search(r)), None)
+            if heavy:
+                raise TypeError(f"{heavy!r} repeats a repeat, which can hang on a long line")
             out.append(Pattern(id=item["id"], category=item.get("category", "custom"),
-                               title=item["title"], regexes=tuple(item["regexes"]),
+                               title=item["title"], regexes=tuple(regexes),
                                cause=item.get("cause", ""), fix=tuple(item.get("fix", [])),
                                priority=int(item.get("priority", 95)), source=item.get("source")))
-        except (KeyError, TypeError, re.error):
-            continue
+        except KeyError as e:
+            problems.append(f"patterns.json entry {n} was skipped: it has no {e.args[0]!r}")
+        except re.error as e:
+            problems.append(f"patterns.json entry {n} was skipped: a regex isn't valid ({e})")
+        except (TypeError, ValueError, AttributeError) as e:
+            problems.append(f"patterns.json entry {n} was skipped: {e}")
     return out
 
 

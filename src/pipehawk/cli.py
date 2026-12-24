@@ -128,10 +128,9 @@ def cmd_brief(a) -> int:
 def cmd_explain(a) -> int:
     fails, info = _failures(a)
     diags = [diagnose(f) for f in fails]
-    shown = diags
-    if a.mask:          # on by default; --show-pii turns it off
-        from .pii import mask_diagnosis
-        shown = [mask_diagnosis(d) for d in diags]
+    from .pii import mask_diagnosis
+    shown = [mask_diagnosis(d, a.mask) for d in diags]      # --show-pii keeps personal data; secrets always go
+    _pattern_problems()
     print(to_json(shown, info) if a.json else render_all(shown, info))
     if a.notify and shown:
         for name, err in notify(shown):
@@ -182,11 +181,20 @@ def cmd_rank(a) -> int:
     return code
 
 
+def _pattern_problems() -> None:
+    from .patterns import load_custom
+    problems: list = []
+    load_custom(problems=problems)
+    for p in problems:
+        print(f"pipehawk: {p}", file=sys.stderr)
+
+
 def cmd_patterns(a) -> int:
     from .patterns import CUSTOM_HELP, all_patterns
     if a.help_custom:
         print(CUSTOM_HELP)
         return 0
+    _pattern_problems()
     for p in all_patterns():
         src = f" [{p.source}]" if p.source else ""
         print(f"{p.id:<24} {p.category:<14} {p.title}{src}")

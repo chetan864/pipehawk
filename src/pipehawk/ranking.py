@@ -12,6 +12,7 @@ from __future__ import annotations
 import glob
 import html
 import json
+import math
 import os
 from dataclasses import asdict, dataclass, field
 
@@ -44,6 +45,7 @@ class RunTiming:
     run_at: str
     query_id: str = ""
     bytes_billed: float | None = None
+    time_unreadable: bool = False
 
 
 @dataclass
@@ -84,12 +86,26 @@ class RankReport:
 
 def _load_json(path: str) -> dict:
     try:
-        with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
+        with open(path, "rb") as fh:
+            data = json.loads(fh.read())
+        if not isinstance(data, dict):
+            raise ArtifactError(f"{path} doesn't look like a dbt file: it holds a {type(data).__name__}, not named sections")
+        return data
+    except UnicodeDecodeError:
+        raise ArtifactError(f"{path} isn't readable text") from None
     except FileNotFoundError:
         raise ArtifactError(f"File not found: {path}") from None
     except json.JSONDecodeError as exc:
         raise ArtifactError(f"{path} is not valid JSON ({exc.msg} at line {exc.lineno})") from None
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _parents(node) -> list:
+    dep = _dict(_dict(node).get("depends_on")).get("nodes")
+    return [d for d in dep if isinstance(d, str)] if isinstance(dep, list) else []
 
 
 def load_manifest(path: str) -> dict:
@@ -101,8 +117,8 @@ def load_manifest(path: str) -> dict:
     for uid, node in nodes.items():
         if not isinstance(node, dict) or node.get("resource_type") != "model":
             continue
-        cfg = node.get("config") or {}
-        dep = (node.get("depends_on") or {}).get("nodes") or []
+        cfg = _dict(node.get("config"))
+        dep = _parents(node)
         models[uid] = Model(
             unique_id=uid, name=str(node.get("name") or uid.split(".")[-1]),
             package=str(node.get("package_name") or ""),
@@ -118,11 +134,11 @@ def load_manifest(path: str) -> dict:
                 models[parent].children.append(uid)
     for node in nodes.values():
         if isinstance(node, dict) and node.get("resource_type") == "test":
-            for parent in (node.get("depends_on") or {}).get("nodes") or []:
+            for parent in _parents(node):
                 if parent in models:
                     models[parent].tests += 1
-    for eid, exp in (data.get("exposures") or {}).items():
-        for parent in ((exp or {}).get("depends_on") or {}).get("nodes") or []:
+    for eid, exp in _dict(data.get("exposures")).items():
+        for parent in _parents(exp):
             if parent in models:
                 models[parent].exposures.append(eid)
     return models
@@ -130,7 +146,8 @@ def load_manifest(path: str) -> dict:
 
 def _num(v):
     try:
-        return float(v) if v is not None else None
+        n = float(v) if v is not None else None
+        return n if n is None or math.isfinite(n) and n >= 0 else None
     except (TypeError, ValueError):
         return None
 
@@ -140,7 +157,7 @@ def load_run_results(path: str) -> list:
     results = data.get("results")
     if not isinstance(results, list):
         raise ArtifactError(f"{path} has no 'results' list; is it a dbt run_results.json?")
-    run_at = (data.get("metadata") or {}).get("generated_at")
+    run_at = _dict(data.get("metadata")).get("generated_at")
     if not run_at:
         import datetime as dt
         run_at = dt.datetime.fromtimestamp(os.path.getmtime(path), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -148,11 +165,12 @@ def load_run_results(path: str) -> list:
     for r in results:
         if not isinstance(r, dict) or not str(r.get("unique_id", "")).startswith("model."):
             continue
-        ar = r.get("adapter_response") or {}
+        ar = _dict(r.get("adapter_response"))
         out.append(RunTiming(unique_id=r["unique_id"], status=str(r.get("status") or ""),
                              execution_time=_num(r.get("execution_time")) or 0.0, run_at=str(run_at),
                              query_id=str(ar.get("query_id") or ar.get("job_id") or ""),
-                             bytes_billed=_num(ar.get("bytes_billed"))))
+                             bytes_billed=_num(ar.get("bytes_billed")),
+                             time_unreadable=r.get("execution_time") is not None and _num(r["execution_time"]) is None))
     return out
 
 
@@ -216,6 +234,16 @@ def critical_path(models: dict, seconds: dict):
     return list(reversed(chain)), best[end]
 
 
+def _in_a_loop(models: dict, seconds: dict) -> list:
+    """Models that depend on each other in a circle. dbt refuses these, so the manifest is odd or edited."""
+    left = {u for u in models if u in seconds}
+    while True:                       # peel off models with no parent, then with no child, until only circles are left
+        out = {u for u in left if not any(p in left for p in models[u].depends_on) or not any(c in left for c in models[u].children)}
+        if not out:
+            return sorted(left)
+        left -= out
+
+
 class RankContext:
     """Everything an add-on needs to enrich a report: the models and every run read."""
 
@@ -246,6 +274,13 @@ def analyze(manifest_path: str, run_paths: list):
     if missing:
         notes.append(f"{len(missing)} models in the run results are not in the manifest (an older manifest?).")
     chain, chain_s = critical_path(models, secs)
+    bad = [t.unique_id.split(".")[-1] for t in latest.values() if t.time_unreadable]
+    if bad:
+        notes.append(f"{len(bad)} model(s) have a run time that isn't a number, counted here as 0: {', '.join(bad[:5])}.")
+    loop = _in_a_loop(models, secs)
+    if loop:
+        notes.append("These models depend on each other, so the slowest chain can't be worked out through them: "
+                     + ", ".join(u.split(".")[-1] for u in loop[:8]) + ".")
     on_chain = set(chain)
     stats = []
     for uid, t in latest.items():
@@ -305,7 +340,7 @@ def to_text(rep: RankReport, top: int = 15) -> str:
         if rep.pro:
             row += "  " + (m.suggestions[0]["title"] if m.suggestions else "-")
         else:
-            row += "  " + ("slowest chain" if m.on_critical_path else ("failed" if m.status in ("error", "fail") else ""))
+            row += "  " + ("slowest chain" if m.on_critical_path else ("failed" if m.status in ("error", "fail", "runtime error", "partial success") else ""))
         lines.append(row.rstrip())
     if len(rep.models) > top:
         lines.append(f"... {len(rep.models) - top} more in the HTML or JSON report.")
@@ -335,7 +370,7 @@ def to_html(rep: RankReport, title: str = "PipeHawk: slowest dbt models") -> str
     rows = []
     for i, m in enumerate(rep.models, 1):
         tags = ('<span class="tag">slowest chain</span>' if m.on_critical_path else "") + \
-               ('<span class="tag">failed</span>' if m.status in ("error", "fail") else "")
+               ('<span class="tag">failed</span>' if m.status in ("error", "fail", "runtime error", "partial success") else "")
         sug = ""
         if rep.pro:
             sug = "<td>" + ("".join(

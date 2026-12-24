@@ -207,6 +207,10 @@ def openapi(tool, version, routes):
             "components": {"securitySchemes": {"token": {"type": "http", "scheme": "bearer"}}}, "security": [{"token": []}]}
 
 
+def _no_constant(name):
+    raise ApiError(400, "%s isn't a number that JSON allows. Send null instead" % name)
+
+
 def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_errors=(), log=None):
     """token: one token, or a Keys. user_errors: the tool's own error types whose text is safe and useful to the caller."""
     keys, jobs, log_lock = token if isinstance(token, Keys) else Keys(token), Jobs(), threading.Lock()
@@ -242,7 +246,7 @@ def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_err
                                             "call": self.command + " " + self.at, "status": status}) + "\n")
                 except OSError as e:
                     print("%s api: can't write the log (%s)" % (tool, e.strerror), file=sys.stderr, flush=True)
-            raw = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
+            raw = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8", "replace")      # half an emoji can't be sent as it is
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
@@ -273,7 +277,7 @@ def make_server(tool, version, routes, token, host="127.0.0.1", port=0, user_err
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                 raise ApiError(415, "send JSON, with the header Content-Type: application/json")
             try:
-                data = json.loads(self.rfile.read(int(size)).decode("utf-8"))
+                data = json.loads(self.rfile.read(int(size)).decode("utf-8"), parse_constant=_no_constant)
             except (ValueError, RecursionError):
                 raise ApiError(400, "the body isn't valid JSON") from None
             if not isinstance(data, dict):

@@ -49,6 +49,10 @@ DBT_NODE = re.compile(r"(?:Failure in test|(?:Database|Compilation|Runtime) Erro
                       r" ([A-Za-z0-9_.]+)")
 
 
+# Lines PipeHawk wrote itself, in a log it explained before. A path or project with that word in it is not one.
+OWN = re.compile(r"(?:^|\s)PipeHawk(?:  |: | could not | Pro\b)|\[PipeHawk skipped |\(read by PipeHawk\)")
+
+
 def find_matches(text: str, source: str = "file") -> list:
     """Every pattern hit in the log, best first."""
     looks_dbt = source == "dbt" or bool(DBT_OUTPUT.search(text or ""))
@@ -58,7 +62,7 @@ def find_matches(text: str, source: str = "file") -> list:
     hits = {}
     for i, raw in enumerate(lines, 1):
         line = raw.strip()
-        if not line or "PipeHawk" in line:
+        if not line or OWN.search(line):
             continue
         line = line[:MAX_LINE]
         for p in pats:
@@ -126,7 +130,7 @@ def diagnose(failure: Failure, enrich: bool = True) -> Diagnosis:
 
 def _last_error(d: Diagnosis) -> bool:
     lines = [ln.strip() for ln in (d.failure.log or "").splitlines()
-             if ERRORISH.search(ln) and "PipeHawk" not in ln]
+             if ERRORISH.search(ln) and not OWN.search(ln)]
     if lines:
         d.sections.append(("Last error lines", [ln[:300] for ln in lines[-3:]]))
     return bool(lines)
