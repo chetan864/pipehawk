@@ -1,5 +1,9 @@
 # PipeHawk
 
+[Website](https://chetan864.github.io/pipehawk/) · [Guide](https://chetan864.github.io/pipehawk/guide.html) · [Runbook](https://chetan864.github.io/pipehawk/guide.html#runbook) · [Plans](https://chetan864.github.io/pipehawk/#pricing)
+
+**Features:** [Dashboard demo](https://chetan864.github.io/pipehawk/dashboard-demo.html) · [Slow-model ranking](https://chetan864.github.io/pipehawk/#rank) · [Agents](https://chetan864.github.io/pipehawk/#agents)
+
 **Get from a red pipeline to a fix without digging through logs.**
 
 When an Airflow task or dbt model fails, you get what broke, why, how to fix it and what else it affects, in plain English. It runs on your own machine.
