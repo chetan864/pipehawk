@@ -164,3 +164,24 @@ def test_a_small_one_task_window_is_not_an_alarm():
             "      +- ShuffleQueryStage 0, Statistics(sizeInBytes=%s, rowCount=800)\n         +- Exchange SinglePartition, ENSURE_REQUIREMENTS, [plan_id=1]\n            +- LocalTableScan [a#1]\n")
     assert [f.level for f in explain_plan(text % "25.0 KiB").findings] == ["low"]
     assert [f.level for f in explain_plan(text % "9.0 GiB").findings] == ["high"]
+
+
+def test_a_long_plan_works_where_the_stack_is_small():
+    """Windows with Python 3.9 has a small stack: deep recursion ends the program there, so nothing here may recurse."""
+    import threading
+    n = 2900
+    text = "== Physical Plan ==\n" + "\n".join(" " * max(0, 3 * i - 3) + ("+- " if i else "") + "Filter (a#1 > 1)" for i in range(100)) + "\n" + " " * 297 + "+- LocalTableScan [a#1]"
+    deep = "== Physical Plan ==\nFilter " + "(" * 400 + "a#1 = 0" + "".join(f" AND (a#1 = {i}))" for i in range(400)) + "\n+- LocalTableScan [a#1]\n"
+    from pipehawk.planparse import Node
+    root = Node("LocalTableScan", "[a#1]")
+    for _ in range(n):
+        root = Node("Filter", "(a#1 > 1)", children=[root])
+    got = []
+    old = threading.stack_size(256 * 1024)
+    try:
+        t = threading.Thread(target=lambda: got.extend([len(explain_plan(text).steps), len(explain_plan(deep).steps), len(to_html(explain_plan(root))) > 0]))
+        t.start()
+        t.join()
+    finally:
+        threading.stack_size(old)
+    assert got == [101, 2, True]

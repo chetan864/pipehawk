@@ -7,7 +7,6 @@ from __future__ import annotations
 import html
 import json
 import re
-import sys
 from dataclasses import asdict, dataclass, field
 
 from .pii import clean
@@ -112,17 +111,14 @@ def short(t, n=150) -> str:
 
 def _condition(t) -> str:
     """A filter without the null checks Spark adds by itself."""
-    parts = []
-
-    def take(x):
-        x = _unwrap(x)
+    parts, todo = [], [t or ""]
+    while todo:
+        x = _unwrap(todo.pop())
         bits = _split(x, (" AND ",))
         if len(bits) > 1:
-            for b in bits:
-                take(b)
+            todo += reversed(bits)
         elif x and not re.fullmatch(r"isnotnull\([^()]*\)", x):
             parts.append(plain(x))
-    take(t or "")
     return " and ".join(dict.fromkeys(parts))
 
 
@@ -371,17 +367,15 @@ def _describe(n, kids):
 
 def _build(root):
     """Steps in the order the data flows, and for every step the Spark operator behind it."""
-    steps, nodes, state = [], {}, {"stage": 0}
+    steps, nodes, out = [], {}, {}
 
-    def visit(n, writes):
-        kids = [visit(c, writes) for c in n.children]
-        ins = [i for k in kids for i in k]
-        for s in n.subs:
-            if n.op in ("FileScan", "Scan", "BatchScan"):       # the filter above it lists the same subquery
-                continue
-            for c in s.children:
-                ins += visit(c, writes)
-        d = _describe(n, kids)
+    def inputs(n):
+        extra = [] if n.op in ("FileScan", "Scan", "BatchScan") else n.subs      # the filter above a scan lists the same subquery
+        return n.children + [c for s in extra for c in s.children]
+
+    def visit(n):
+        ins = [i for c in inputs(n) for i in out.pop(id(c))]
+        d = _describe(n, n.children)
         if d and d[0] == "write" and any(steps[i - 1].kind == "write" for i in ins):
             if " to " in d[2]:                                  # Spark lists one write under two names
                 next(steps[i - 1] for i in ins if steps[i - 1].kind == "write").text = d[2]
@@ -395,12 +389,14 @@ def _build(root):
         steps.append(s)
         nodes[s.n] = n
         return [s.n]
-    old = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(old, 12000))
-    try:
-        visit(root, None)
-    finally:
-        sys.setrecursionlimit(old)
+    todo = [(root, False)]                                      # a loop, not recursion: a long plan must not overflow the stack
+    while todo:
+        n, ready = todo.pop()
+        if ready:
+            out[id(n)] = visit(n)
+        else:
+            todo.append((n, True))
+            todo += [(c, False) for c in reversed(inputs(n))]
     # a stage ends where rows are moved: number stages in the order they finish
     users = {i: s.n for s in steps for i in s.inputs}
     ends = [s.n for s in steps if s.kind in ("shuffle", "send") or s.n not in users]
