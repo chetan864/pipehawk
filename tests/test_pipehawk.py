@@ -125,6 +125,7 @@ def make_logs(tmp_path):
     return base
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Airflow names these folders with colons, which Windows doesn't allow")
 def test_airflow_log_folder_picks_newest_run_and_attempt(tmp_path):
     base = make_logs(tmp_path)
     f = af.from_log_folder(base, "daily_sales", "load_orders")
@@ -141,6 +142,7 @@ def test_airflow3_structured_log_file():
     assert d.primary.line.startswith("AirflowNotFoundException: The conn_id `snowflake_prod`")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Airflow names these folders with colons, which Windows doesn't allow")
 def test_airflow_log_folder_missing(tmp_path):
     with pytest.raises(af.AirflowError):
         af.from_log_folder(make_logs(tmp_path), "daily_sales", "nope")
@@ -319,6 +321,7 @@ def test_cli_json(capsys):
     assert data["run"]["skipped"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Airflow names these folders with colons, which Windows doesn't allow")
 def test_cli_airflow_logs(tmp_path, capsys):
     base = make_logs(tmp_path)
     assert cli.main(["explain", "--airflow-logs", str(base), "--dag", "daily_sales",
