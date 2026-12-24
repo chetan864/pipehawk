@@ -202,6 +202,23 @@ Paid add-on, same local-first design:
 - **Enterprise:** Jira or GitHub issues, PagerDuty events, and AI explain for errors no pattern
   knows (off by default; uses your own API key; secrets are removed before anything is sent)
 
+## Use it from your own systems (API)
+
+```
+pipehawk api
+```
+
+This starts a private API on your own computer and prints its token. From any language:
+
+```
+curl http://127.0.0.1:8702/v1/explain \
+  -H "Authorization: Bearer YOUR-TOKEN" -H "Content-Type: application/json" \
+  -d '{"log": "ERROR - Task failed\nModuleNotFoundError: No module named '\''pandas'\''", "dag_id": "daily_sales", "task_id": "load_orders", "source": "airflow"}'
+```
+
+It listens only on your computer unless you choose otherwise, and writes no log of requests. `/openapi.json` describes every call.
+[All the calls, a beginner guide and a runbook](https://chetan864.github.io/api.html#pipehawk)
+
 ## Licence
 
 MIT. Made by Chetan Kakkireni.

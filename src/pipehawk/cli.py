@@ -251,6 +251,9 @@ def main(argv=None) -> int:
     r.add_argument("--out", default="pipehawk-rank", help="folder for rank.html and rank.json ('' to skip)")
     r.set_defaults(fn=cmd_rank)
 
+    from .server import setup as api_setup
+    api_setup(sub)
+
     p = sub.add_parser("patterns", help="list the failure patterns PipeHawk knows")
     p.add_argument("--help-custom", action="store_true", help="how to add your own patterns")
     p.set_defaults(fn=cmd_patterns)
