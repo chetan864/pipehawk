@@ -90,3 +90,65 @@ def test_rank_reads_dbt_files_sent_in_the_call(api):
     s, d = api("POST", "/v1/rank", {"manifest": man, "run_results": [run]})
     assert s == 200 and "model.s.a" in json.dumps(d)
     assert api("POST", "/v1/rank", {"manifest": man, "run_results": [{"results": []}]})[0] == 400
+
+
+def _finish(api, job, headers=None, token=None):
+    import time
+    for _ in range(200):
+        s, d = api("GET", "/v1/jobs/" + job, **({"token": token} if token else {}))
+        if s != 200 or d["state"] in ("done", "failed"):
+            return s, d
+        time.sleep(.05)
+    raise AssertionError("the job never finished")
+
+
+def test_long_work_can_run_in_the_background(api):
+    r = next(r for r in api.routes if r.method == "POST" and r.path not in SKIP)
+    s, d = api("POST", r.path, r.example, headers={"Prefer": "respond-async"})
+    assert s == 202 and d["look_at"] == "/v1/jobs/" + d["job"]
+    s, d = _finish(api, d["job"])
+    assert d["state"] == "done" and "error" not in d["result"]
+    s, d = api("POST", r.path, {}, headers={"Prefer": "respond-async"})
+    assert _finish(api, d["job"])[1]["state"] == "failed"
+    assert api("GET", "/v1/jobs/nope")[0] == 404
+
+
+def test_each_app_gets_its_own_key(tmp_path, capsys):
+    import argparse
+    ran = []
+    routes = [apihost.Route("GET", "/v1/a", "a", lambda b, q: {"a": 1}), apihost.Route("POST", "/v1/b", "b", lambda b, q: ran.append(b) or {"b": 1}, {"x": 1})]
+    p, f, log = argparse.ArgumentParser(), str(tmp_path / "keys.json"), str(tmp_path / "log.jsonl")
+    apihost.add_arguments(p, 0)
+
+    def new(*args):
+        code = apihost.serve("x", "1", routes, p.parse_args(["--keys", f, *args]))
+        return code, capsys.readouterr().out.strip().splitlines()[-1:]
+    reader, writer = new("--new-key", "reader", "--calls", "GET *", "--per-minute", "3")[1][0], new("--new-key", "writer", "--days", "1")[1][0]
+    assert new("--new-key", "reader")[0] == 4 and new("--new-key", "z", "--calls", "GET /v1/zzz")[0] == 4
+    text = open(f, encoding="utf-8").read()
+    assert reader not in text and writer not in text          # only fingerprints are kept
+    httpd = apihost.make_server("x", "1", routes, apihost.Keys(path=f), log=log)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    def call(method, path, token, body=None, **h):
+        c = http.client.HTTPConnection("127.0.0.1", httpd.server_port, timeout=30)
+        c.request(method, path, json.dumps(body) if body else None, {"Authorization": "Bearer " + token, "Content-Type": "application/json", **h})
+        r = c.getresponse()
+        out = r.status, json.loads(r.read())
+        c.close()
+        return out
+    assert call("GET", "/v1/a", reader)[0] == 200 and call("POST", "/v1/b", reader, {"x": 1})[0] == 403 and not ran
+    assert call("POST", "/v1/b", writer, {"secret": "s3cret"})[0] == 200
+    job = call("POST", "/v1/b", writer, {"x": 1}, Prefer="respond-async")[1]["job"]
+    assert call("GET", "/v1/jobs/" + job, reader)[0] == 404   # another app can't see it
+    assert call("GET", "/v1/a", reader)[0] == 429             # its fourth call this minute
+    keys = json.load(open(f, encoding="utf-8"))["keys"]
+    keys[1]["expires"] = "2020-01-01"
+    apihost.write_keys(f, keys)
+    assert call("GET", "/v1/a", writer)[0] == 401             # ended
+    assert new("--remove-key", "reader")[0] == 0
+    assert call("GET", "/v1/a", reader)[0] == 401             # removed, with no restart
+    seen = [json.loads(x) for x in open(log, encoding="utf-8")]
+    assert {"reader", "writer"} == {x["key"] for x in seen} and "s3cret" not in json.dumps(seen)
+    httpd.shutdown()
+    httpd.server_close()

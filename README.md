@@ -216,7 +216,8 @@ curl http://127.0.0.1:8702/v1/explain \
   -d '{"log": "ERROR - Task failed\nModuleNotFoundError: No module named '\''pandas'\''", "dag_id": "daily_sales", "task_id": "load_orders", "source": "airflow"}'
 ```
 
-It listens only on your computer unless you choose otherwise, and writes no log of requests. `/openapi.json` describes every call.
+It listens only on your computer unless you choose otherwise. `/openapi.json` describes every call. With `--keys` each app gets
+its own token, allowed calls, speed limit and end date. Long work can run in the background: send `Prefer: respond-async`.
 [All the calls, a beginner guide and a runbook](https://chetan864.github.io/api.html#pipehawk)
 
 ## Licence
