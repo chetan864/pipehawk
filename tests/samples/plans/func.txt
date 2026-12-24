@@ -1,0 +1,26 @@
+== Physical Plan ==
+* Project (4)
++- * Filter (3)
+   +- * ColumnarToRow (2)
+      +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [3]: [order_id#14L, status#17, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+PushedFilters: [IsNotNull(status)]
+ReadSchema: struct<order_id:bigint,status:string>
+
+(2) ColumnarToRow [codegen id : 1]
+Input [3]: [order_id#14L, status#17, day#19]
+
+(3) Filter [codegen id : 1]
+Input [3]: [order_id#14L, status#17, day#19]
+Condition : (isnotnull(status#17) AND (substring(status#17, 1, 1) = p))
+
+(4) Project [codegen id : 1]
+Output [1]: [order_id#14L]
+Input [3]: [order_id#14L, status#17, day#19]
+
+

@@ -22,6 +22,7 @@ EXAMPLES = """examples:
   cat task.log | pipehawk explain -
   pipehawk brief task.log        (a short version of the log for an AI assistant)
   pipehawk rank --dbt ./my_dbt_project   (which dbt models make the run slow)
+  pipehawk plan plan.txt        (a Spark plan in plain English, with a picture)
 
 Airflow API login: set PIPEHAWK_AIRFLOW_USER and PIPEHAWK_AIRFLOW_PASSWORD,
 or PIPEHAWK_AIRFLOW_TOKEN. Databricks: set PIPEHAWK_DATABRICKS_HOST and PIPEHAWK_DATABRICKS_TOKEN."""
@@ -181,6 +182,66 @@ def cmd_rank(a) -> int:
     return code
 
 
+def cmd_plan(a) -> int:
+    from . import planparse, sparkplan
+    if bool(a.file) == bool(a.event_log):
+        raise SystemExit("Give the saved output of df.explain(), '-' for stdin, or --event-log PATH. See: pipehawk plan --help")
+    try:
+        if a.event_log:
+            qs = []
+            for q in planparse.event_log(a.event_log):
+                try:
+                    r = sparkplan.explain_plan(q.text, a.mask, _query_name(q, a.mask), q.seconds)
+                except planparse.PlanError:
+                    continue
+                if any(s.kind != "other" for s in r.steps):      # leave out commands such as CREATE VIEW
+                    qs.append((q, r))
+            if not qs:
+                raise SystemExit("pipehawk: this log has no queries with a plan to explain.")
+            if a.list:
+                print(f"{'QUERY':>5}  {'SECONDS':>9}  {'TO FIX':>6}  WHAT")
+                for q, r in qs[:a.top]:
+                    print(f"{q.id:>5}  {f'{q.seconds:,.1f}' if q.seconds >= 0 else 'not done':>9}  {sum(f.level != 'low' for f in r.findings):>6}  {r.name[:70]}")
+                if len(qs) > a.top:
+                    print(f"{len(qs) - a.top} more. Raise --top to see them.")
+                return 0
+            rep = next((r for q, r in qs if q.id == a.query), None) if a.query is not None else qs[0][1]
+            if rep is None:
+                raise SystemExit(f"pipehawk: no query {a.query} in this log. See them with --list.")
+            if a.query is None and len(qs) > 1 and not a.json:
+                print(f"This log has {len(qs)} queries. Here is the slowest. See the others with --list, then --query NUMBER.\n", file=sys.stderr)
+        else:
+            if a.file == "-":
+                text = sys.stdin.read()
+            else:
+                if not os.path.isfile(a.file):
+                    raise SystemExit(f"File not found: {a.file}")
+                if os.path.getsize(a.file) > planparse.MAX_TEXT * 4:
+                    raise SystemExit("pipehawk: this file is too large for one plan. For a Spark event log, use --event-log.")
+                with open(a.file, "rb") as fh:
+                    raw = fh.read()
+                text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", errors="replace")
+            if text[:300].lstrip().startswith('{"Event"'):
+                raise SystemExit("pipehawk: this is a Spark event log. Use: pipehawk plan --event-log " + (a.file if a.file != "-" else "FILE"))
+            rep = sparkplan.explain_plan(text, a.mask, "" if a.file == "-" else os.path.splitext(os.path.basename(a.file))[0])
+    except (planparse.PlanError, OSError) as e:
+        raise SystemExit(f"pipehawk: {e}")
+    print(sparkplan.to_json(rep) if a.json else sparkplan.to_text(rep))
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+        path = os.path.join(a.out, "plan.html")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(sparkplan.to_html(rep))
+        print(f"\nSaved the picture and the story: {path}", file=sys.stderr)
+    limit = {"high": ("high",), "medium": ("high", "medium")}.get(a.fail_on, ())
+    return 1 if any(f.level in limit for f in rep.findings) else 0
+
+
+def _query_name(q, mask) -> str:
+    from .pii import clean
+    return clean(" ".join(q.description.split()), mask) or f"query {q.id}"
+
+
 def _pattern_problems() -> None:
     from .patterns import load_custom
     problems: list = []
@@ -258,6 +319,25 @@ def main(argv=None) -> int:
     r.add_argument("--json", action="store_true", help="print JSON for other tools")
     r.add_argument("--out", default="pipehawk-rank", help="folder for rank.html and rank.json ('' to skip)")
     r.set_defaults(fn=cmd_rank)
+
+    s = sub.add_parser("plan", help="explain a Spark plan in plain English, with a picture (no AI is called)",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""save the plan first, in your notebook or script:
+  df.explain("formatted")          copy what it prints into plan.txt
+  EXPLAIN FORMATTED SELECT ...     the same, in Spark SQL or Databricks SQL
+then:
+  pipehawk plan plan.txt
+  pipehawk plan --event-log ./spark-events/app-20261224 --list
+  pipehawk plan --event-log ./spark-events/app-20261224 --query 7""")
+    s.add_argument("file", nargs="?", help="a file with the output of df.explain(), or '-' to read stdin")
+    s.add_argument("--event-log", metavar="PATH", help="a finished application's Spark event log (file or folder). Shows real sizes")
+    s.add_argument("--list", action="store_true", help="with --event-log: list the queries, slowest first")
+    s.add_argument("--query", type=int, metavar="NUMBER", help="with --event-log: explain this query (default: the slowest)")
+    s.add_argument("--top", type=int, default=20, help="with --list: queries to show (default 20)")
+    s.add_argument("--json", action="store_true", help="print JSON for other tools")
+    s.add_argument("--out", default="pipehawk-plan", help="folder for plan.html, which has the picture ('' to skip)")
+    s.add_argument("--fail-on", choices=["high", "medium"], help="exit with code 1 if there is a problem of this level or worse, for CI")
+    s.add_argument("--show-pii", dest="mask", action="store_false", default=True, help="keep personal data from filters (secrets are still removed)")
+    s.set_defaults(fn=cmd_plan)
 
     from .server import setup as api_setup
     api_setup(sub)

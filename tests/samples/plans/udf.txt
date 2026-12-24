@@ -1,0 +1,31 @@
+== Physical Plan ==
+* Project (5)
++- BatchEvalPython (4)
+   +- * Filter (3)
+      +- * ColumnarToRow (2)
+         +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [4]: [customer_id#20L, name#21, country#22, email#23]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/customers]
+PushedFilters: [IsNotNull(country), EqualTo(country,IN)]
+ReadSchema: struct<customer_id:bigint,name:string,country:string,email:string>
+
+(2) ColumnarToRow [codegen id : 1]
+Input [4]: [customer_id#20L, name#21, country#22, email#23]
+
+(3) Filter [codegen id : 1]
+Input [4]: [customer_id#20L, name#21, country#22, email#23]
+Condition : (isnotnull(country#22) AND (country#22 = IN))
+
+(4) BatchEvalPython
+Input [4]: [customer_id#20L, name#21, country#22, email#23]
+Arguments: [<lambda>(name#21)#69], [pythonUDF0#71]
+
+(5) Project [codegen id : 2]
+Output [5]: [customer_id#20L, name#21, country#22, email#23, pythonUDF0#71 AS N#70]
+Input [5]: [customer_id#20L, name#21, country#22, email#23, pythonUDF0#71]
+
+

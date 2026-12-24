@@ -1,0 +1,31 @@
+== Physical Plan ==
+AdaptiveSparkPlan (5)
++- CollectLimit (4)
+   +- Exchange (3)
+      +- Project (2)
+         +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [2]: [order_id#14L, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+ReadSchema: struct<order_id:bigint>
+
+(2) Project
+Output [1]: [order_id#14L]
+Input [2]: [order_id#14L, day#19]
+
+(3) Exchange
+Input [1]: [order_id#14L]
+Arguments: RoundRobinPartitioning(200), REPARTITION_BY_NUM, [plan_id=1010]
+
+(4) CollectLimit
+Input [1]: [order_id#14L]
+Arguments: 5
+
+(5) AdaptiveSparkPlan
+Output [1]: [order_id#14L]
+Arguments: isFinalPlan=false
+
+

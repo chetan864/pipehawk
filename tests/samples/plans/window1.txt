@@ -1,0 +1,31 @@
+== Physical Plan ==
+AdaptiveSparkPlan (5)
++- Window (4)
+   +- Sort (3)
+      +- Exchange (2)
+         +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+ReadSchema: struct<order_id:bigint,customer_id:bigint,amount:double,status:string,cust_text:string>
+
+(2) Exchange
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: SinglePartition, ENSURE_REQUIREMENTS, [plan_id=607]
+
+(3) Sort
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [amount#16 ASC NULLS FIRST], false, 0
+
+(4) Window
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [row_number() windowspecdefinition(amount#16 ASC NULLS FIRST, specifiedwindowframe(RowFrame, unboundedpreceding$(), currentrow$())) AS rk#65], [amount#16 ASC NULLS FIRST]
+
+(5) AdaptiveSparkPlan
+Output [7]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19, rk#65]
+Arguments: isFinalPlan=false
+
+

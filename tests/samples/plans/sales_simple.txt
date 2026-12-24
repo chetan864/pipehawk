@@ -1,0 +1,17 @@
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- Sort [total#43 DESC NULLS LAST], true, 0
+   +- Exchange rangepartitioning(total#43 DESC NULLS LAST, 8), ENSURE_REQUIREMENTS, [plan_id=131]
+      +- HashAggregate(keys=[country#22], functions=[sum(amount#16), count(1)])
+         +- Exchange hashpartitioning(country#22, 8), ENSURE_REQUIREMENTS, [plan_id=128]
+            +- HashAggregate(keys=[country#22], functions=[partial_sum(amount#16), partial_count(1)])
+               +- Project [amount#16, country#22]
+                  +- BroadcastHashJoin [customer_id#15L], [customer_id#20L], Inner, BuildRight, false, false
+                     :- Project [customer_id#15L, amount#16]
+                     :  +- Filter ((isnotnull(status#17) AND (status#17 = paid)) AND isnotnull(customer_id#15L))
+                     :     +- FileScan parquet [customer_id#15L,amount#16,status#17,day#19] Batched: true, DataFilters: [isnotnull(status#17), (status#17 = paid), isnotnull(customer_id#15L)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data4/orders], PartitionFilters: [isnotnull(day#19), (day#19 >= 2026-01-10)], PushedFilters: [IsNotNull(status), EqualTo(status,paid), IsNotNull(customer_id)], ReadSchema: struct<customer_id:bigint,amount:double,status:string>
+                     +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=123]
+                        +- Filter isnotnull(customer_id#20L)
+                           +- FileScan parquet [customer_id#20L,country#22] Batched: true, DataFilters: [isnotnull(customer_id#20L)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data4/customers], PartitionFilters: [], PushedFilters: [IsNotNull(customer_id)], ReadSchema: struct<customer_id:bigint,country:string>
+
+

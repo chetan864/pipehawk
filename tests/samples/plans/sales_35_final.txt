@@ -1,0 +1,39 @@
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(4) Sort [total#82 DESC NULLS LAST], true, 0
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 2
+         +- Exchange rangepartitioning(total#82 DESC NULLS LAST, 8), ENSURE_REQUIREMENTS, [plan_id=269]
+            +- *(3) HashAggregate(keys=[country#55], functions=[sum(amount#43), count(1)])
+               +- AQEShuffleRead coalesced
+                  +- ShuffleQueryStage 1
+                     +- Exchange hashpartitioning(country#55, 8), ENSURE_REQUIREMENTS, [plan_id=232]
+                        +- *(2) HashAggregate(keys=[country#55], functions=[partial_sum(amount#43), partial_count(1)])
+                           +- *(2) Project [amount#43, country#55]
+                              +- *(2) BroadcastHashJoin [customer_id#42L], [customer_id#53L], Inner, BuildRight, false
+                                 :- *(2) Project [customer_id#42L, amount#43]
+                                 :  +- *(2) Filter ((isnotnull(status#44) AND (status#44 = paid)) AND isnotnull(customer_id#42L))
+                                 :     +- *(2) ColumnarToRow
+                                 :        +- FileScan parquet [customer_id#42L,amount#43,status#44,day#46] Batched: true, DataFilters: [isnotnull(status#44), (status#44 = paid), isnotnull(customer_id#42L)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data35/orders], PartitionFilters: [isnotnull(day#46), (day#46 >= 2026-01-10)], PushedFilters: [IsNotNull(status), EqualTo(status,paid), IsNotNull(customer_id)], ReadSchema: struct<customer_id:bigint,amount:double,status:string>
+                                 +- BroadcastQueryStage 0
+                                    +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=164]
+                                       +- *(1) Filter isnotnull(customer_id#53L)
+                                          +- *(1) ColumnarToRow
+                                             +- FileScan parquet [customer_id#53L,country#55] Batched: true, DataFilters: [isnotnull(customer_id#53L)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data35/customers], PartitionFilters: [], PushedFilters: [IsNotNull(customer_id)], ReadSchema: struct<customer_id:bigint,country:string>
++- == Initial Plan ==
+   Sort [total#82 DESC NULLS LAST], true, 0
+   +- Exchange rangepartitioning(total#82 DESC NULLS LAST, 8), ENSURE_REQUIREMENTS, [plan_id=134]
+      +- HashAggregate(keys=[country#55], functions=[sum(amount#43), count(1)])
+         +- Exchange hashpartitioning(country#55, 8), ENSURE_REQUIREMENTS, [plan_id=131]
+            +- HashAggregate(keys=[country#55], functions=[partial_sum(amount#43), partial_count(1)])
+               +- Project [amount#43, country#55]
+                  +- BroadcastHashJoin [customer_id#42L], [customer_id#53L], Inner, BuildRight, false
+                     :- Project [customer_id#42L, amount#43]
+                     :  +- Filter ((isnotnull(status#44) AND (status#44 = paid)) AND isnotnull(customer_id#42L))
+                     :     +- FileScan parquet [customer_id#42L,amount#43,status#44,day#46] Batched: true, DataFilters: [isnotnull(status#44), (status#44 = paid), isnotnull(customer_id#42L)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data35/orders], PartitionFilters: [isnotnull(day#46), (day#46 >= 2026-01-10)], PushedFilters: [IsNotNull(status), EqualTo(status,paid), IsNotNull(customer_id)], ReadSchema: struct<customer_id:bigint,amount:double,status:string>
+                     +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, bigint, false]),false), [plan_id=126]
+                        +- Filter isnotnull(customer_id#53L)
+                           +- FileScan parquet [customer_id#53L,country#55] Batched: true, DataFilters: [isnotnull(customer_id#53L)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data35/customers], PartitionFilters: [], PushedFilters: [IsNotNull(customer_id)], ReadSchema: struct<customer_id:bigint,country:string>
+
+

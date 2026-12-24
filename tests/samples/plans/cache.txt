@@ -1,0 +1,56 @@
+== Physical Plan ==
+AdaptiveSparkPlan (9)
++- HashAggregate (8)
+   +- Exchange (7)
+      +- HashAggregate (6)
+         +- InMemoryTableScan (1)
+               +- InMemoryRelation (2)
+                     +- * Filter (5)
+                        +- * ColumnarToRow (4)
+                           +- Scan parquet  (3)
+
+
+(1) InMemoryTableScan
+Output [1]: [customer_id#15L]
+Arguments: [customer_id#15L]
+
+(2) InMemoryRelation
+Arguments: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19], StorageLevel(disk, memory, deserialized, 1 replicas)
+
+(3) Scan parquet 
+Output [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+PushedFilters: [IsNotNull(status), EqualTo(status,paid)]
+ReadSchema: struct<order_id:bigint,customer_id:bigint,amount:double,status:string,cust_text:string>
+
+(4) ColumnarToRow [codegen id : 1]
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+
+(5) Filter [codegen id : 1]
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Condition : (isnotnull(status#17) AND (status#17 = paid))
+
+(6) HashAggregate
+Input [1]: [customer_id#15L]
+Keys [1]: [customer_id#15L]
+Functions [1]: [partial_count(1)]
+Aggregate Attributes [1]: [count#408L]
+Results [2]: [customer_id#15L, count#409L]
+
+(7) Exchange
+Input [2]: [customer_id#15L, count#409L]
+Arguments: hashpartitioning(customer_id#15L, 8), ENSURE_REQUIREMENTS, [plan_id=996]
+
+(8) HashAggregate
+Input [2]: [customer_id#15L, count#409L]
+Keys [1]: [customer_id#15L]
+Functions [1]: [count(1)]
+Aggregate Attributes [1]: [count(1)#317L]
+Results [2]: [customer_id#15L, count(1)#317L AS count#310L]
+
+(9) AdaptiveSparkPlan
+Output [2]: [customer_id#15L, count#310L]
+Arguments: isFinalPlan=false
+
+

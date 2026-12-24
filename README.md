@@ -2,7 +2,7 @@
 
 [Website](https://chetan864.github.io/pipehawk/) · [Guide](https://chetan864.github.io/pipehawk/guide.html) · [Runbook](https://chetan864.github.io/pipehawk/guide.html#runbook) · [Plans](https://chetan864.github.io/pipehawk/#pricing)
 
-**Features:** [Dashboard demo](https://chetan864.github.io/pipehawk/dashboard-demo.html) · [Slow-model ranking](https://chetan864.github.io/pipehawk/#rank) · [Agents](https://chetan864.github.io/pipehawk/#agents)
+**Features:** [Dashboard demo](https://chetan864.github.io/pipehawk/dashboard-demo.html) · [Slow-model ranking](https://chetan864.github.io/pipehawk/#rank) · [Spark plans in plain English](https://chetan864.github.io/pipehawk/#plan) · [Agents](https://chetan864.github.io/pipehawk/#agents)
 
 **Get from a red pipeline to a fix without digging through logs.**
 
@@ -136,6 +136,28 @@ PipeHawk Pro adds cost per model (from your warehouse's query history, BigQuery'
 an estimate), which models are getting slower across runs, a suggested fix for each model, and a
 CI check that fails when a model gets much slower.
 
+## Understand a Spark plan
+
+Your Spark query is slow and its plan is a wall of operator names. Print the plan with `df.explain("formatted")`
+(or `EXPLAIN FORMATTED SELECT ...`), save it as `plan.txt`, then:
+
+```bash
+pipehawk plan plan.txt
+```
+
+```
+In short        This query reads 2 tables, joins once, groups rows and shuffles rows between machines 3 times.
+
+Worth fixing    A small table is shuffled when it could be copied  (step 7)
+  Why           One side of this join is only 31 KB, but both sides are shuffled and sorted.
+  Fix           1. Add a hint: large.join(broadcast(small), "key"), or /*+ BROADCAST(small) */ in SQL.
+```
+
+You also get every step in order, in plain English, and `pipehawk-plan/plan.html` with a picture of the whole plan
+([sample](https://chetan864.github.io/pipehawk/plan-sample.html)). For real sizes, use the event log of a finished run:
+`pipehawk plan --event-log PATH --list`, then `--query NUMBER`. In a notebook, `pipehawk.explain_plan(df)` shows the
+report under the cell. It uses fixed rules, calls no AI and never runs your query. Tested on 124 plans from Spark 3.5 and 4.x.
+
 ## Explain automatically when a task fails
 
 Add one line to your DAG. When a task fails, Airflow itself calls PipeHawk and the explanation
@@ -189,6 +211,8 @@ import pipehawk
 
 d = pipehawk.explain_text(open("task.log").read())
 print(d.title, d.cause, d.fix)
+
+print(pipehawk.explain_plan(df))                    # a Spark DataFrame, or the text of df.explain()
 ```
 
 ## PipeHawk Pro

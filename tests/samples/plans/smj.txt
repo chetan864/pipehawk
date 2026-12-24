@@ -1,0 +1,93 @@
+== Physical Plan ==
+AdaptiveSparkPlan (15)
++- HashAggregate (14)
+   +- Exchange (13)
+      +- HashAggregate (12)
+         +- Project (11)
+            +- SortMergeJoin Inner (10)
+               :- Sort (5)
+               :  +- Exchange (4)
+               :     +- Project (3)
+               :        +- Filter (2)
+               :           +- Scan parquet  (1)
+               +- Sort (9)
+                  +- Exchange (8)
+                     +- Filter (7)
+                        +- Scan parquet  (6)
+
+
+(1) Scan parquet 
+Output [3]: [customer_id#15L, amount#16, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:bigint,amount:double>
+
+(2) Filter
+Input [3]: [customer_id#15L, amount#16, day#19]
+Condition : isnotnull(customer_id#15L)
+
+(3) Project
+Output [2]: [customer_id#15L, amount#16]
+Input [3]: [customer_id#15L, amount#16, day#19]
+
+(4) Exchange
+Input [2]: [customer_id#15L, amount#16]
+Arguments: hashpartitioning(customer_id#15L, 8), ENSURE_REQUIREMENTS, [plan_id=327]
+
+(5) Sort
+Input [2]: [customer_id#15L, amount#16]
+Arguments: [customer_id#15L ASC NULLS FIRST], false, 0
+
+(6) Scan parquet 
+Output [2]: [customer_id#20L, name#21]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/customers]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:bigint,name:string>
+
+(7) Filter
+Input [2]: [customer_id#20L, name#21]
+Condition : isnotnull(customer_id#20L)
+
+(8) Exchange
+Input [2]: [customer_id#20L, name#21]
+Arguments: hashpartitioning(customer_id#20L, 8), ENSURE_REQUIREMENTS, [plan_id=328]
+
+(9) Sort
+Input [2]: [customer_id#20L, name#21]
+Arguments: [customer_id#20L ASC NULLS FIRST], false, 0
+
+(10) SortMergeJoin
+Left keys [1]: [customer_id#15L]
+Right keys [1]: [customer_id#20L]
+Join type: Inner
+Join condition: None
+
+(11) Project
+Output [2]: [amount#16, name#21]
+Input [4]: [customer_id#15L, amount#16, customer_id#20L, name#21]
+
+(12) HashAggregate
+Input [2]: [amount#16, name#21]
+Keys [1]: [name#21]
+Functions [1]: [partial_sum(amount#16)]
+Aggregate Attributes [1]: [sum#58]
+Results [2]: [name#21, sum#59]
+
+(13) Exchange
+Input [2]: [name#21, sum#59]
+Arguments: hashpartitioning(name#21, 8), ENSURE_REQUIREMENTS, [plan_id=335]
+
+(14) HashAggregate
+Input [2]: [name#21, sum#59]
+Keys [1]: [name#21]
+Functions [1]: [sum(amount#16)]
+Aggregate Attributes [1]: [sum(amount#16)#57]
+Results [2]: [name#21, sum(amount#16)#57 AS t#56]
+
+(15) AdaptiveSparkPlan
+Output [2]: [name#21, t#56]
+Arguments: isFinalPlan=false
+
+

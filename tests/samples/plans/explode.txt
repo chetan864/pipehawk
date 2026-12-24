@@ -1,0 +1,42 @@
+== Physical Plan ==
+AdaptiveSparkPlan (6)
++- HashAggregate (5)
+   +- Exchange (4)
+      +- HashAggregate (3)
+         +- Generate (2)
+            +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [1]: [name#21]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/customers]
+ReadSchema: struct<name:string>
+
+(2) Generate
+Input [1]: [name#21]
+Arguments: explode(split(name#21, 1, -1)), false, [w#411]
+
+(3) HashAggregate
+Input [1]: [w#411]
+Keys [1]: [w#411]
+Functions [1]: [partial_count(1)]
+Aggregate Attributes [1]: [count#415L]
+Results [2]: [w#411, count#416L]
+
+(4) Exchange
+Input [2]: [w#411, count#416L]
+Arguments: hashpartitioning(w#411, 8), ENSURE_REQUIREMENTS, [plan_id=1040]
+
+(5) HashAggregate
+Input [2]: [w#411, count#416L]
+Keys [1]: [w#411]
+Functions [1]: [count(1)]
+Aggregate Attributes [1]: [count(1)#414L]
+Results [2]: [w#411, count(1)#414L AS count#412L]
+
+(6) AdaptiveSparkPlan
+Output [2]: [w#411, count#412L]
+Arguments: isFinalPlan=false
+
+

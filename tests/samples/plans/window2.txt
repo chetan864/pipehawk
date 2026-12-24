@@ -1,0 +1,51 @@
+== Physical Plan ==
+AdaptiveSparkPlan (9)
++- Filter (8)
+   +- Window (7)
+      +- WindowGroupLimit (6)
+         +- Sort (5)
+            +- Exchange (4)
+               +- WindowGroupLimit (3)
+                  +- Sort (2)
+                     +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+ReadSchema: struct<order_id:bigint,customer_id:bigint,amount:double,status:string,cust_text:string>
+
+(2) Sort
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [customer_id#15L ASC NULLS FIRST, amount#16 DESC NULLS LAST], false, 0
+
+(3) WindowGroupLimit
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [customer_id#15L], [amount#16 DESC NULLS LAST], row_number(), 1, Partial
+
+(4) Exchange
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: hashpartitioning(customer_id#15L, 8), ENSURE_REQUIREMENTS, [plan_id=632]
+
+(5) Sort
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [customer_id#15L ASC NULLS FIRST, amount#16 DESC NULLS LAST], false, 0
+
+(6) WindowGroupLimit
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [customer_id#15L], [amount#16 DESC NULLS LAST], row_number(), 1, Final
+
+(7) Window
+Input [6]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19]
+Arguments: [row_number() windowspecdefinition(customer_id#15L, amount#16 DESC NULLS LAST, specifiedwindowframe(RowFrame, unboundedpreceding$(), currentrow$())) AS rk#67], [customer_id#15L], [amount#16 DESC NULLS LAST]
+
+(8) Filter
+Input [7]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19, rk#67]
+Condition : (rk#67 = 1)
+
+(9) AdaptiveSparkPlan
+Output [7]: [order_id#14L, customer_id#15L, amount#16, status#17, cust_text#18, day#19, rk#67]
+Arguments: isFinalPlan=false
+
+

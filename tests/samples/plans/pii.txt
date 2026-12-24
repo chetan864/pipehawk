@@ -1,0 +1,6 @@
+== Physical Plan ==
+*(1) Filter (isnotnull(email#23) AND (email#23 = rahul.sharma@example.com))
++- *(1) ColumnarToRow
+   +- FileScan parquet [customer_id#20L,name#21,country#22,email#23] Batched: true, DataFilters: [isnotnull(email#23), (email#23 = rahul.sharma@example.com)], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/data/data4/customers], PartitionFilters: [], PushedFilters: [IsNotNull(email), EqualTo(email,rahul.sharma@example.com)], ReadSchema: struct<customer_id:bigint,name:string,country:string,email:string>
+
+

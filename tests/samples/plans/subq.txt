@@ -1,0 +1,105 @@
+== Physical Plan ==
+AdaptiveSparkPlan (8)
++- BroadcastHashJoin LeftSemi BuildRight (7)
+   :- Filter (2)
+   :  +- Scan parquet  (1)
+   +- BroadcastExchange (6)
+      +- Project (5)
+         +- Filter (4)
+            +- Scan parquet  (3)
+
+
+(1) Scan parquet 
+Output [4]: [customer_id#20L, name#21, country#22, email#23]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/customers]
+PushedFilters: [IsNotNull(customer_id)]
+ReadSchema: struct<customer_id:bigint,name:string,country:string,email:string>
+
+(2) Filter
+Input [4]: [customer_id#20L, name#21, country#22, email#23]
+Condition : (isnotnull(customer_id#20L) AND (cast(customer_id#20L as double) > Subquery subquery#99, [id=#822]))
+
+(3) Scan parquet 
+Output [3]: [customer_id#15L, amount#16, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+PushedFilters: [IsNotNull(amount), GreaterThan(amount,499.0)]
+ReadSchema: struct<customer_id:bigint,amount:double>
+
+(4) Filter
+Input [3]: [customer_id#15L, amount#16, day#19]
+Condition : (isnotnull(amount#16) AND (amount#16 > 499.0))
+
+(5) Project
+Output [1]: [customer_id#15L]
+Input [3]: [customer_id#15L, amount#16, day#19]
+
+(6) BroadcastExchange
+Input [1]: [customer_id#15L]
+Arguments: HashedRelationBroadcastMode(List(input[0, bigint, true]),false), [plan_id=831]
+
+(7) BroadcastHashJoin
+Left keys [1]: [customer_id#20L]
+Right keys [1]: [customer_id#15L]
+Join type: LeftSemi
+Join condition: None
+
+(8) AdaptiveSparkPlan
+Output [4]: [customer_id#20L, name#21, country#22, email#23]
+Arguments: isFinalPlan=false
+
+===== Subqueries =====
+
+Subquery:1 Hosting operator id = 2 Hosting Expression = Subquery subquery#99, [id=#822]
+AdaptiveSparkPlan (14)
++- HashAggregate (13)
+   +- Exchange (12)
+      +- HashAggregate (11)
+         +- Project (10)
+            +- Scan parquet  (9)
+
+
+(9) Scan parquet 
+Output [2]: [customer_id#103L, day#107]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+ReadSchema: struct<customer_id:bigint>
+
+(10) Project
+Output [1]: [customer_id#103L]
+Input [2]: [customer_id#103L, day#107]
+
+(11) HashAggregate
+Input [1]: [customer_id#103L]
+Keys: []
+Functions [1]: [partial_avg(customer_id#103L)]
+Aggregate Attributes [2]: [sum#108, count#109L]
+Results [2]: [sum#110, count#111L]
+
+(12) Exchange
+Input [2]: [sum#110, count#111L]
+Arguments: SinglePartition, ENSURE_REQUIREMENTS, [plan_id=820]
+
+(13) HashAggregate
+Input [2]: [sum#110, count#111L]
+Keys: []
+Functions [1]: [avg(customer_id#103L)]
+Aggregate Attributes [1]: [avg(customer_id#103L)#100]
+Results [1]: [avg(customer_id#103L)#100 AS avg(customer_id)#101]
+
+(14) AdaptiveSparkPlan
+Output [1]: [avg(customer_id)#101]
+Arguments: isFinalPlan=false
+
+Subquery:2 Hosting operator id = 1 Hosting Expression = Subquery subquery#99, [id=#824]
+AdaptiveSparkPlan (14)
++- HashAggregate (13)
+   +- Exchange (12)
+      +- HashAggregate (11)
+         +- Project (10)
+            +- Scan parquet  (9)
+
+
+
+

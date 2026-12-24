@@ -1,0 +1,48 @@
+== Physical Plan ==
+AdaptiveSparkPlan (7)
++- HashAggregate (6)
+   +- Exchange (5)
+      +- HashAggregate (4)
+         +- Project (3)
+            +- Filter (2)
+               +- Scan csv  (1)
+
+
+(1) Scan csv 
+Output [2]: [id#41, v#42]
+Batched: false
+Location: InMemoryFileIndex [file:/data/data4/rates]
+PushedFilters: [IsNotNull(id)]
+ReadSchema: struct<id:string,v:string>
+
+(2) Filter
+Input [2]: [id#41, v#42]
+Condition : (isnotnull(id#41) AND (cast(id#41 as bigint) > 10))
+
+(3) Project
+Output [1]: [v#42]
+Input [2]: [id#41, v#42]
+
+(4) HashAggregate
+Input [1]: [v#42]
+Keys [1]: [v#42]
+Functions [1]: [partial_count(1)]
+Aggregate Attributes [1]: [count#77L]
+Results [2]: [v#42, count#78L]
+
+(5) Exchange
+Input [2]: [v#42, count#78L]
+Arguments: hashpartitioning(v#42, 8), ENSURE_REQUIREMENTS, [plan_id=681]
+
+(6) HashAggregate
+Input [2]: [v#42, count#78L]
+Keys [1]: [v#42]
+Functions [1]: [count(1)]
+Aggregate Attributes [1]: [count(1)#76L]
+Results [2]: [v#42, count(1)#76L AS count#73L]
+
+(7) AdaptiveSparkPlan
+Output [2]: [v#42, count#73L]
+Arguments: isFinalPlan=false
+
+

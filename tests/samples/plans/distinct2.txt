@@ -1,0 +1,68 @@
+== Physical Plan ==
+AdaptiveSparkPlan (10)
++- HashAggregate (9)
+   +- Exchange (8)
+      +- HashAggregate (7)
+         +- HashAggregate (6)
+            +- Exchange (5)
+               +- HashAggregate (4)
+                  +- Expand (3)
+                     +- Project (2)
+                        +- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [3]: [customer_id#15L, status#17, day#19]
+Batched: true
+Location: InMemoryFileIndex [file:/data/data4/orders]
+ReadSchema: struct<customer_id:bigint,status:string>
+
+(2) Project
+Output [2]: [customer_id#15L, status#17]
+Input [3]: [customer_id#15L, status#17, day#19]
+
+(3) Expand
+Input [2]: [customer_id#15L, status#17]
+Arguments: [[customer_id#15L, null, 1], [null, status#17, 2]], [customer_id#92L, status#93, gid#91]
+
+(4) HashAggregate
+Input [3]: [customer_id#92L, status#93, gid#91]
+Keys [3]: [customer_id#92L, status#93, gid#91]
+Functions: []
+Aggregate Attributes: []
+Results [3]: [customer_id#92L, status#93, gid#91]
+
+(5) Exchange
+Input [3]: [customer_id#92L, status#93, gid#91]
+Arguments: hashpartitioning(customer_id#92L, status#93, gid#91, 8), ENSURE_REQUIREMENTS, [plan_id=784]
+
+(6) HashAggregate
+Input [3]: [customer_id#92L, status#93, gid#91]
+Keys [3]: [customer_id#92L, status#93, gid#91]
+Functions: []
+Aggregate Attributes: []
+Results [3]: [customer_id#92L, status#93, gid#91]
+
+(7) HashAggregate
+Input [3]: [customer_id#92L, status#93, gid#91]
+Keys: []
+Functions [2]: [partial_count(customer_id#92L) FILTER (WHERE (gid#91 = 1)), partial_count(status#93) FILTER (WHERE (gid#91 = 2))]
+Aggregate Attributes [2]: [count#94L, count#95L]
+Results [2]: [count#96L, count#97L]
+
+(8) Exchange
+Input [2]: [count#96L, count#97L]
+Arguments: SinglePartition, ENSURE_REQUIREMENTS, [plan_id=788]
+
+(9) HashAggregate
+Input [2]: [count#96L, count#97L]
+Keys: []
+Functions [2]: [count(customer_id#92L), count(status#93)]
+Aggregate Attributes [2]: [count(customer_id#92L)#87L, count(status#93)#88L]
+Results [2]: [count(customer_id#92L)#87L AS count(DISTINCT customer_id)#89L, count(status#93)#88L AS count(DISTINCT status)#90L]
+
+(10) AdaptiveSparkPlan
+Output [2]: [count(DISTINCT customer_id)#89L, count(DISTINCT status)#90L]
+Arguments: isFinalPlan=false
+
+
