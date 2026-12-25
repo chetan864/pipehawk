@@ -2,7 +2,7 @@
 Runs locally. No account, no server; your logs stay on your machine."""
 from __future__ import annotations
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"
 
 from .brief import brief_text
 from .callback import on_failure, on_success
