@@ -134,6 +134,12 @@ def cmd_explain(a) -> int:
     shown = [mask_diagnosis(d, a.mask) for d in diags]      # --show-pii keeps personal data; secrets always go
     _pattern_problems()
     print(to_json(shown, info) if a.json else render_all(shown, info))
+    if getattr(a, "coe", None):
+        from .coe import draft
+        with open(a.coe, "w", encoding="utf-8") as fh:
+            fh.write(draft(shown, info))
+        print(f"pipehawk: Correction of Errors draft written to {a.coe} (fill in the marked blanks)",
+              file=sys.stderr)
     if a.notify and shown:
         for name, err in notify(shown):
             print(f"pipehawk: could not send to {name}: {err}", file=sys.stderr)
@@ -322,6 +328,8 @@ def main(argv=None) -> int:
                         "and in notifications (on by default; kept so older commands still work)")
     e.add_argument("--show-pii", dest="mask", action="store_false",
                    help="show personal data unmasked (only for a log that stays on your machine)")
+    e.add_argument("--coe", metavar="FILE.md",
+                   help="also write a Correction of Errors (postmortem) draft, Amazon style, to this file")
     e.add_argument("--notify", action="store_true",
                    help="also send to configured notifiers (Slack etc., add-on)")
     e.set_defaults(fn=cmd_explain)

@@ -119,6 +119,22 @@ In Python: `pipehawk.brief_text(log)`.
 | It says part of the log was skipped | The log is over 5 MB; run `brief` on the part you need |
 | It says patterns were left out | Raise `--max-tokens` |
 
+## Write the postmortem draft for you
+
+After an incident that mattered, Amazon teams write a Correction of Errors (COE) and Google SRE
+teams a blameless postmortem. PipeHawk already knows what failed, why and how to fix it, so it
+drafts one:
+
+```
+pipehawk explain --dbt ./my_dbt_project --coe incident.md
+```
+
+You get the seven COE sections (summary, impact, timeline, metrics, questions, action items,
+related items), with the cause, the evidence line, log times, skipped downstream models, the first
+two of the five whys and the fixes as action items already filled in. What only your team knows
+(who was affected, owners, dates) is marked to fill in. Personal data stays masked, the file stays
+on your machine, and no AI is called.
+
 ## Find the dbt models that make your run slow
 
 Your dbt run takes too long, but which models should you fix first? After `dbt run` or `dbt build`:
