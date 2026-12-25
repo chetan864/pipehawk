@@ -152,3 +152,26 @@ def test_each_app_gets_its_own_key(tmp_path, capsys):
     assert {"reader", "writer"} == {x["key"] for x in seen} and "s3cret" not in json.dumps(seen)
     httpd.shutdown()
     httpd.server_close()
+
+
+def test_the_general_answer_never_holds_a_value(api):
+    """Every built-in pattern, with every placeholder gone, and a log full of values."""
+    from pipehawk.patterns import BUILTIN, general
+    for p in BUILTIN:
+        text = json.dumps(general(p))
+        assert "{" not in text.strip("{}") or p.id in ("bash_nonzero",), p.id
+        assert "''" not in text and "  " not in text
+    for log in ('InvalidTextRepresentation: invalid input syntax for type integer: "Ravi 9876543210"', "relation \"secret_table\" does not exist", "Duplicate entry 'ravi@x.com' for key", "ConversionException: Conversion Error: Could not convert string 'Ravi' to INT32"):
+        d = api("POST", "/v1/explain", {"log": log})[1]
+        assert d["general"]["fix"] and not any(x in json.dumps(d["general"]) for x in ("Ravi", "98765", "secret_table", "ravi"))
+    assert api("POST", "/v1/explain", {"log": "ValueError: something odd"})[1]["general"] is None
+
+
+@pytest.mark.parametrize("log,pattern", [
+    ("BadRequest: 400 Quota exceeded: Your project exceeded quota for free query bytes scanned", "quota_exceeded"),
+    ("Forbidden: 403 Access Denied: Table p:d.t: User does not have permission to query table p:d.t", "permission_denied"),
+    ("UndefinedColumn: column o.qty does not exist", "column_missing"), ("ConfigError: The environment variable DB_PASSWORD is not set", "setting_missing"),
+    ("ConversionException: Conversion Error: Could not convert string 'abc' to INT32", "type_mismatch"), ("OutOfMemoryException: Out of Memory Error: failed to allocate data", "out_of_memory"),
+    ('BinderException: Binder Error: table "o" has 2 columns but 3 values were supplied', "columns_dont_match"), ("403 Client Error: Forbidden for url", "permission_denied"), ("KeyError: 'amount'", "generic_exception")])
+def test_errors_from_warehouses(api, log, pattern):
+    assert api("POST", "/v1/explain", {"log": log})[1]["pattern"] == pattern

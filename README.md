@@ -280,6 +280,8 @@ It listens only on your computer unless you choose otherwise. `/openapi.json` de
 its own token, allowed calls, speed limit and end date. Long work can run in the background: send `Prefer: respond-async`.
 [All the calls, a beginner guide and a runbook](https://chetan864.github.io/api.html#pipehawk)
 
+`/v1/explain` also returns `general`: the same explanation without any value from the log. Use it to pass an answer on to a place that must never receive data. [RowHawk](https://chetan864.github.io/rowhawk/) does this: when one of its pipelines fails, the reason and the fix appear next to the run.
+
 ## Licence
 
 MIT. Made by Chetan Kakkireni.

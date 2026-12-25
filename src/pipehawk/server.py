@@ -11,7 +11,7 @@ from .brief import make_brief
 from .classify import diagnose
 from .flow import dbt_flow
 from .models import Failure
-from .patterns import all_patterns
+from .patterns import all_patterns, general
 from .pii import mask_diagnosis
 from .planparse import PlanError
 from .sparkplan import explain_plan
@@ -29,7 +29,9 @@ def _failure(body):
 
 
 def explain(body, q):
-    return mask_diagnosis(diagnose(_failure(body))).to_dict()       # personal data is always masked here
+    d = diagnose(_failure(body))
+    # "general" holds no value from the log at all, for systems that must never receive data
+    return {**mask_diagnosis(d).to_dict(), "general": general(d.primary.pattern) if d.known else None}       # personal data is always masked here
 
 
 def brief(body, q):

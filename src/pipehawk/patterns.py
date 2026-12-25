@@ -28,6 +28,18 @@ class Pattern:
         self.compiled = [re.compile(r, re.IGNORECASE) for r in self.regexes]
 
 
+# What a placeholder becomes when no value from the log may be shown
+PLAIN = {"object": "a table or view", "column": "a column", "conn_id": "this connection", "var": "this variable", "module": "a Python package", "node": "a model", "name": "this task",
+         "count": "some", "type_or_target": "for the column's type", "token_or_error": "the place named in the error", "object_or_resource": "something it needs"}
+
+
+def general(p) -> dict:
+    """The explanation without any value from the log. Safe to pass on to a place that must never see data."""
+    def plain(text):
+        return re.sub(r"(['\"`]?)\{(\w+)\}\1", lambda m: "" if m.group(2).endswith("_part") else PLAIN.get(m.group(2), "it"), text).replace("column a column", "a column")
+    return {"title": plain(p.title), "cause": plain(p.cause), "fix": [plain(x) for x in p.fix]}
+
+
 def P(id, category, title, regexes, cause, fix, priority=50, source=None):
     return Pattern(id, category, title, tuple(regexes), cause, tuple(fix), priority, source)
 
@@ -82,6 +94,7 @@ BUILTIN = [
     P("permission_denied", "permissions", "Permission denied",
       [r"permission denied for (?:table|relation|schema|database|sequence|view) (?P<object>\S+)",
        r"Insufficient privileges to operate on (?P<object>.+)",
+       r"\b403 Access Denied: (?P<object>(?:Table|Dataset|Project) [\w:.-]+)|does not have (?:permission|bigquery\.[\w.]+)",
        r"\bAccessDenied\b|AccessDeniedException|\b403 (?:Client Error|Forbidden)",
        r"PermissionError: \[Errno 13\] Permission denied: '(?P<object>[^']+)'",
        r"Permission denied"],
@@ -115,7 +128,8 @@ BUILTIN = [
        "If the table was renamed or dropped, update the query."],
       priority=84),
     P("column_missing", "schema", "Column does not exist (schema changed)",
-      [r"column \"(?P<column>[^\"]+)\" (?:of relation \"[^\"]+\" )?does not exist",
+      [r"UndefinedColumn: column (?P<column>[\w.]+) does not exist",
+       r"column \"(?P<column>[^\"]+)\" (?:of relation \"[^\"]+\" )?does not exist",
        r"invalid identifier '(?P<column>[^']+)'",
        r"\[UNRESOLVED_COLUMN[^\]]*\][^`]*`(?P<column>[^`]+)`",
        r"cannot resolve '`?(?P<column>[^'`]+)`?'",
@@ -135,6 +149,7 @@ BUILTIN = [
        r"Numeric value '(?P<value>[^']*)' is not recognized",
        r"Date '(?P<value>[^']*)' is not recognized|Timestamp '(?P<value2>[^']*)' is not recognized",
        r"\[CAST_INVALID_INPUT\]",
+       r"Conversion Error: (?:Could not convert|Type |invalid)|Bad (?:int64|double|bool) value|Could not cast literal|Invalid (?:date|timestamp|NUMERIC value)",
        r"cannot be cast to|could not convert string to float|invalid literal for int\(\)"],
       "A value in the data does not fit the column type (for example text in a number or date "
       "column). New or bad data arrived from the source.",
@@ -191,7 +206,7 @@ BUILTIN = [
 
     # ---------------- resources / infrastructure ----------------
     P("out_of_memory", "resources", "Out of memory",
-      [r"\bMemoryError\b", r"OutOfMemoryError", r"OOMKilled",
+      [r"\bMemoryError\b", r"OutOfMemoryError", r"OOMKilled", r"Out of Memory Error|OutOfMemoryException|Resources exceeded during query execution",
        r"Container killed by YARN for exceeding (?:physical )?memory limits",
        r"Negsignal\.SIGKILL|return code -9\b|exit code 137\b|Killed\s*$"],
       "The task used more memory than the worker or container allows, so it was killed.",
@@ -232,6 +247,28 @@ BUILTIN = [
        "Check host and port in the connection, and firewall/security-group rules.",
        "If it was a short outage, clear the task to retry; consider task retries with a delay."],
       priority=62),
+    P("quota_exceeded", "resources", "Quota or spending limit reached",
+      [r"Quota exceeded", r"exceeded quota", r"quotaExceeded|billingTierLimitExceeded|bytesBilledLimitExceeded", r"exceeded the resource monitor quota|resource monitor .* has exceeded"],
+      "The cloud service refused the query because a quota or a spending limit is used up.",
+      ["Look at the service's quota page, and see which limit it was and when it starts again.",
+       "Check whether one query reads far more than usual, for example without a filter on the partition.",
+       "Raise the limit only if this use is expected."],
+      priority=80),
+    P("setting_missing", "configuration", "A setting or password is missing where the job runs",
+      [r"environment variable (?P<var>\w+) is not set", r"KeyError: '(?P<var>(?-i:[A-Z][A-Z0-9]*_[A-Z0-9_]+))'",
+       r"Vault can't be reached|Vault, [\w./-]+: (?:it|there)|Set VAULT_ADDR"],
+      "The job looks for a setting or a password, and it isn't there or can't be read.",
+      ["Set it on the machine or in the job where the work runs, not only on your own computer.",
+       "If it comes from Vault or a secret manager, check that the job's login is valid and may read that path.",
+       "Restart the job, because it reads its environment only at the start."],
+      priority=86),
+    P("columns_dont_match", "schema", "The number of columns doesn't match",
+      [r"table \"?[\w.]+\"? has \d+ columns but \d+ values", r"INSERT has more (?:expressions|target columns)", r"Inserted row has wrong column count",
+       r"\[INSERT_COLUMN_ARITY_MISMATCH", r"Insert value list does not match column list"],
+      "The rows to load have more or fewer columns than the target table.",
+      ["Compare the target table's columns with the columns of the query.",
+       "Add the new column to the target table, or name the columns in the INSERT."],
+      priority=80),
     P("rate_limited", "external", "Rate limited by an API",
       [r"\b429 (?:Client Error|Too Many Requests)", r"Too Many Requests",
        r"ThrottlingException|Rate exceeded|SlowDown|RequestLimitExceeded"],
