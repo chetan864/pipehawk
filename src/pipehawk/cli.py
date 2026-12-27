@@ -6,6 +6,7 @@ import os
 import sys
 
 from . import __version__
+from . import feedback
 from .classify import diagnose
 from .collect import from_file, from_text
 from .hooks import notify
@@ -313,7 +314,7 @@ def _source_args(e) -> None:
     e.add_argument("--name", help="a name for a plain log (default: the file name), used in history")
 
 
-def main(argv=None) -> int:
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pipehawk",
                                  description="Explain why an Airflow task or dbt model failed.")
     ap.add_argument("--version", action="version", version=f"pipehawk {__version__}")
@@ -406,6 +407,12 @@ then:
         ap.print_help()
         return 0
     return a.fn(a)
+
+
+def main(argv=None):
+    code = _main(argv)
+    feedback.after_run(argv, code)   # one feedback line for a person at a terminal; sends nothing
+    return code
 
 
 if __name__ == "__main__":

@@ -282,6 +282,14 @@ its own token, allowed calls, speed limit and end date. Long work can run in the
 
 `/v1/explain` also returns `general`: the same explanation without any value from the log. Use it to pass an answer on to a place that must never receive data. [RowHawk](https://chetan864.github.io/rowhawk/) does this: when one of its pipelines fails, the reason and the fix appear next to the run.
 
+## Feedback
+
+After a normal run at a terminal, PipeHawk prints one line on stderr with a link to
+[its GitHub issues page](https://github.com/chetan864/pipehawk/issues), where you can say what worked, what broke
+or what you'd want next. That's all it does: it makes no network call and sends nothing. The line stays off with
+`--json` or `--quiet`, in CI, and when output goes to a file or pipe. To turn it off, set `PIPEHAWK_NO_FEEDBACK=1`
+(or `HAWK_NO_FEEDBACK=1` for every Hawk tool).
+
 ## Licence
 
 MIT. Made by Chetan Kakkireni.
